@@ -1,40 +1,80 @@
 ---
-title: Homework 1 -- Your Title Here
-author: John Doe
+title: Homework 4 -- Ukrainian Grade-5 Math with Small LLMs
+author: Maryna Ohinska
 course: Artificial Intelligence · UCU
-date: 2026-10-12
+date: 2026-12-12
 ---
+
+<!-- Limit: 1-2 pages of text. Tables and figures go to the Appendix. -->
 
 ## Introduction
 
-Write your report here using regular **Markdown**. This text is an example — replace it.
+<!-- TODO: task, models, metric, best validation and leaderboard result. -->
 
-## Method
+## Data and validation
 
-Inline math works with single dollars: $f(x) = \sigma(Wx + b)$. Display math uses double dollars:
+<!-- TODO: data overview, fixed validation split (size, seed, stratified by skill), answer normalization. -->
 
-$$
-\mathcal{L}(\theta) = -\frac{1}{N}\sum_{i=1}^{N} y_i \log \hat{y}_i
-$$
+## Prompting
 
-Code blocks are highlighted:
+<!-- TODO: both models on the same val split; at least 3 strategies (e.g. zero-shot, CoT, few-shot, self-consistency, tool use); decoding settings. -->
 
-```python
-def accuracy(y_true, y_pred):
-    return (y_true == y_pred).mean()
+| Strategy | Gemma-3-4B | MamayLM-4B |
+|---|---:|---:|
+| | | |
+| | | |
+| | | |
+
+### Error analysis
+
+<!-- TODO: weakest skills (per-skill table in Appendix), typical errors, examples. -->
+
+## Fine-tuning
+
+<!-- TODO: training data (teacher, verification, size), method (LoRA SFT / DPO), hyperparameters, compute; comparison with the best prompting result on the same split. -->
+
+| Model | Val accuracy |
+|---|---:|
+| Best prompting | |
+| Fine-tuned | |
+
+Hugging Face: <!-- TODO: link to the model with its model card -->
+
+## Bonus
+
+<!-- TODO: distillation / GRPO / synthetic data, and the measured effect on validation accuracy. -->
+
+## Failed attempts
+
+<!-- TODO: what did not work and why. -->
+
+## Final model
+
+<!-- TODO: final pipeline, selected Kaggle submissions, public LB score. -->
+
+| Submission | Val accuracy | Public LB |
+|---|---:|---:|
+| | | |
+| | | |
+
+## How to run
+
+<!-- TODO: environment, notebook order, where the data goes, how to reproduce the final submission. -->
+
+```bash
+pip install -r requirements.txt
 ```
-
-## Results
-
-| Model    | Accuracy | F1   |
-|----------|----------|------|
-| Baseline | 0.71     | 0.68 |
-| Ours     | 0.84     | 0.82 |
-
-Images go into the `images/` folder:
-
-<!-- ![Training loss](images/loss.png) -->
 
 ## Conclusion
 
-> Summarize your findings here.
+<!-- TODO: main findings. -->
+
+## Appendix
+
+### Accuracy per skill
+
+| Skill | Gemma-3-4B | MamayLM-4B | Fine-tuned |
+|---|---:|---:|---:|
+| | | | |
+
+<!-- ![Accuracy per skill](images/per_skill.png) -->
