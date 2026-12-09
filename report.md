@@ -37,7 +37,7 @@ One fixed split for every comparison: 20% of train (306 problems), stratified by
 
 ### Protocol
 
-Generation with vLLM on Kaggle T4 x2 in float32 (vLLM refuses Gemma 3 in float16 because of overflow, and T4 has no bfloat16), greedy decoding unless a strategy needs sampling ([llm.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/llm.py)). The answer is the first number after the last `Відповідь:` in the output, else the last number ([extract_answer](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/prompts.py)); [normalize_answer](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/common.py) only rewrites its format (comma to dot, no spaces or trailing zeros, fractions in lowest terms). Each experiment changes one thing against the baseline on the same split.
+Generation with Hugging Face transformers on Kaggle T4 x2 in float32, batches of 16 (Gemma 3 overflows in float16 and T4 has no bfloat16; vLLM's float32 attention kernel needs more shared memory than T4 has), greedy decoding unless a strategy needs sampling ([llm.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/llm.py)). The answer is the first number after the last `Відповідь:` in the output, else the last number ([extract_answer](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/prompts.py)); [normalize_answer](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/common.py) only rewrites its format (comma to dot, no spaces or trailing zeros, fractions in lowest terms). Each experiment changes one thing against the baseline on the same split.
 
 ## Results
 
@@ -95,7 +95,7 @@ notebooks/
   08_submission.ipynb      final model on test, submission checks (Kaggle GPU)
 src/
   common.py                data loading, fixed val split, answer normalization, submission checks
-  llm.py                   model loading and batched generation (vLLM)
+  llm.py                   model loading and batched generation (transformers)
   prompts.py               prompt templates, answer extraction, executing model-written code
   train.py                 fine-tuning data and training helpers
 ```
@@ -111,4 +111,4 @@ AI usage: AI (Claude) helped write and debug code; it did not generate, label or
 [Gemma 3](https://arxiv.org/abs/2503.19786),
 [MamayLM](https://huggingface.co/INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0),
 [Chain-of-thought](https://arxiv.org/abs/2201.11903),
-[vLLM](https://arxiv.org/abs/2309.06180)
+[Transformers](https://arxiv.org/abs/1910.03771)

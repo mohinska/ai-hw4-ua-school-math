@@ -1,6 +1,7 @@
-"""Model loading and batched generation with vLLM (Kaggle GPU T4 x2, one model at a time)."""
+"""Model loading and batched generation with transformers (Kaggle GPU T4 x2, one model at a time)."""
 import gc
-import os
+
+from tqdm.auto import tqdm
 
 from common import SEED
 
@@ -8,48 +9,86 @@ MODELS = {
     "gemma": "google/gemma-3-4b-it",
     "mamay": "INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0",
 }
-# vLLM refuses Gemma 3 in float16 (activations overflow) and T4 has no bfloat16 -> float32.
-# 4B params in float32 = ~17 GB, more than one T4 -> split over both GPUs (tensor parallel).
+# Gemma 3 overflows in float16 and T4 has no bfloat16 -> float32 (~17 GB, layers split over both GPUs).
+# Not vLLM: its Triton attention needs 80 KB shared memory for head size 256 in float32, T4 has 64 KB.
 DTYPE = "float32"
+ATTENTION = "sdpa"        # PyTorch attention kernels, run in float32 on T4 without Triton
 MAX_MODEL_LEN = 4096      # statements are < 200 characters; room for instructions, few-shot and CoT
-GPU_MEMORY = 0.90
+BATCH_SIZE = 16           # KV cache of 16 x ~1.2k tokens in float32 is ~5 GB, what is left after the weights
 
 
-def load_llm(model_id, max_model_len=MAX_MODEL_LEN, seed=SEED):
-    """vLLM engine on all visible GPUs, text only (the image encoder gets no inputs)."""
+def load_model(model_id):
+    """Model on all visible GPUs (device_map="auto") and its tokenizer with left padding for batched generation."""
     import torch
-    os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")   # engine core in-process: easier to shut down
-    from vllm import LLM
-    return LLM(model=model_id, dtype=DTYPE, tensor_parallel_size=torch.cuda.device_count(),
-               max_model_len=max_model_len, gpu_memory_utilization=GPU_MEMORY, seed=seed,
-               limit_mm_per_prompt={"image": 0})
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    tokenizer = AutoTokenizer.from_pretrained(model_id, padding_side="left")
+    model = AutoModelForCausalLM.from_pretrained(model_id, dtype=getattr(torch, DTYPE), device_map="auto",
+                                                 attn_implementation=ATTENTION)
+    return model.eval(), tokenizer
 
 
-def shutdown_llm(llm):
-    """Stop the engine and its GPU workers, then free the memory, so the next model fits."""
+def stop_ids(model):
+    """Token ids that end an answer (Gemma: <eos> and <end_of_turn>)."""
+    eos = model.generation_config.eos_token_id
+    return set(eos if isinstance(eos, list) else [eos])
+
+
+def generated_length(tokens, stops):
+    """Tokens up to and including the first stop token; None if the answer never stopped (truncated)."""
+    for i, token in enumerate(tokens):
+        if token in stops:
+            return i + 1
+    return None
+
+
+def generate_batch(model, tokenizer, conversations, temperature, max_tokens, n):
+    """One padded batch -> per conversation: n texts, mean generated tokens, whether any hit max_tokens."""
     import torch
-    from vllm.distributed.parallel_state import destroy_distributed_environment, destroy_model_parallel
-    llm.llm_engine.engine_core.shutdown()
-    destroy_model_parallel()
-    destroy_distributed_environment()
-    gc.collect()
-    torch.cuda.empty_cache()
+    texts = [tokenizer.apply_chat_template(c, tokenize=False, add_generation_prompt=True) for c in conversations]
+    inputs = tokenizer(texts, return_tensors="pt", padding=True, add_special_tokens=False).to(model.device)
+    # Gemma's generation_config samples by default (top_k=64, top_p=0.95): greedy must be asked for explicitly
+    sampling = {"do_sample": True, "temperature": temperature} if temperature > 0 else {"do_sample": False}
+    with torch.inference_mode():
+        out = model.generate(**inputs, max_new_tokens=max_tokens, num_return_sequences=n, **sampling)
+    new_tokens = out[:, inputs["input_ids"].shape[1]:].tolist()
+    stops = stop_ids(model)
+    lengths = [generated_length(tokens, stops) for tokens in new_tokens]
+    results = []
+    for i in range(len(conversations)):
+        rows = range(i * n, (i + 1) * n)   # generate() puts the n samples of a prompt next to each other
+        results.append({
+            "outputs": [tokenizer.decode(new_tokens[r][:lengths[r]], skip_special_tokens=True).strip() for r in rows],
+            "n_tokens": sum(lengths[r] or max_tokens for r in rows) / n,
+            "truncated": any(lengths[r] is None for r in rows),
+        })
+    return results
 
 
-def generate(llm, conversations, temperature=0.0, max_tokens=1024, n=1, seed=SEED):
-    """Generate for a batch of chat conversations. Returns one dict per conversation:
+def generate(model, tokenizer, conversations, temperature=0.0, max_tokens=1024, n=1, seed=SEED,
+             batch_size=BATCH_SIZE):
+    """Generate for a list of chat conversations in batches. Returns one dict per conversation:
     outputs (n texts), mean generated tokens, whether any output hit max_tokens."""
-    from vllm import SamplingParams
-    params = SamplingParams(temperature=temperature, max_tokens=max_tokens, n=n, seed=seed)
-    results = llm.chat(conversations, params, use_tqdm=True)
-    return [{"outputs": [c.text for c in r.outputs],
-             "n_tokens": sum(len(c.token_ids) for c in r.outputs) / len(r.outputs),
-             "truncated": any(c.finish_reason == "length" for c in r.outputs)} for r in results]
+    import torch
+    torch.manual_seed(seed)
+    results = []
+    for start in tqdm(range(0, len(conversations), batch_size), desc="batches"):
+        results += generate_batch(model, tokenizer, conversations[start:start + batch_size],
+                                  temperature, max_tokens, n)
+    return results
 
 
 def generate_with(model_id, batches, **sampling):
-    """Load a model, generate for every named batch of conversations ({"val": [...], "test": [...]}), shut it down."""
-    llm = load_llm(model_id)
-    results = {name: generate(llm, conversations, **sampling) for name, conversations in batches.items()}
-    shutdown_llm(llm)
+    """Load a model, generate for every named batch of conversations ({"val": [...], "test": [...]}), free the GPUs."""
+    import torch
+    model, tokenizer = load_model(model_id)
+    results = {name: generate(model, tokenizer, conversations, **sampling) for name, conversations in batches.items()}
+    del model
+    gc.collect()
+    torch.cuda.empty_cache()
     return results
+
+
+if __name__ == "__main__":
+    assert generated_length([5, 7, 106, 0], {1, 106}) == 3
+    assert generated_length([5, 7, 8], {1, 106}) is None
+    print("llm.py self-check passed")

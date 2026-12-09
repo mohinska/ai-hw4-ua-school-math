@@ -8,10 +8,9 @@ jupyter==1.1.1
 ipykernel==7.4.0
 
 # GPU: inference and fine-tuning (Kaggle T4, Linux only; versions are pinned in the notebooks' Setup cells)
-vllm; sys_platform == "linux"
-transformers; sys_platform == "linux"
+transformers==5.27.0; sys_platform == "linux"
 datasets; sys_platform == "linux"
-accelerate; sys_platform == "linux"
+accelerate==1.16.0; sys_platform == "linux"
 peft; sys_platform == "linux"
 trl; sys_platform == "linux"
 bitsandbytes; sys_platform == "linux"

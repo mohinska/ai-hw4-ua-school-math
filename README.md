@@ -30,7 +30,7 @@ All comparisons use one fixed validation split from `train.csv`, stratified by s
 | Step | What | Notebook |
 |---|---|---|
 | 1. EDA | skills and their sizes, answer types (integer / decimal / fraction), statement lengths, `steps`, `hints` and `typical_errors`, examples | [`01_eda`](notebooks/01_eda.ipynb) |
-| 2. Baseline | Gemma-3-4B and MamayLM-4B with a Ukrainian chain-of-thought prompt on the fixed val split (vLLM), answer parsing and normalization | [`02_baseline`](notebooks/02_baseline.ipynb) |
+| 2. Baseline | Gemma-3-4B and MamayLM-4B with a Ukrainian chain-of-thought prompt on the fixed val split, answer parsing and normalization | [`02_baseline`](notebooks/02_baseline.ipynb) |
 | 3. Prompting | zero-shot, CoT, few-shot from train, plan-then-solve, self-consistency, tool use (model writes a Python expression that we execute), both models | [`03_prompting`](notebooks/03_prompting.ipynb) |
 | 4. Error analysis | accuracy per skill, typical errors, overlap with `typical_errors` | [`04_error_analysis`](notebooks/04_error_analysis.ipynb) |
 | 5. Teacher data | Qwen3 solutions for train problems, kept only if the final answer matches | [`05_teacher_data`](notebooks/05_teacher_data.ipynb) |
@@ -43,7 +43,7 @@ All comparisons use one fixed validation split from `train.csv`, stratified by s
 ```
 notebooks/        one notebook per step above (run on Kaggle, in numeric order)
 src/common.py     data loading, fixed validation split, answer normalization, submission checks
-src/llm.py        model loading and batched generation (vLLM)
+src/llm.py        model loading and batched generation (transformers)
 src/prompts.py    prompt templates, few-shot selection, answer extraction, executing model-written code
 src/train.py      fine-tuning data and training helpers
 images/           figures used in the report
