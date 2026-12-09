@@ -41,8 +41,11 @@ All comparisons use one fixed validation split from `train.csv`, stratified by s
 ## Repository
 
 ```
-notebooks/        one notebook per step above
-src/common.py     shared code: data loading, fixed validation split, answer normalization, submission checks
+notebooks/        one notebook per step above (run on Kaggle, in numeric order)
+src/common.py     data loading, fixed validation split, answer normalization, submission checks
+src/llm.py        model loading and batched generation (vLLM)
+src/prompts.py    prompt templates, few-shot selection, answer extraction, executing model-written code
+src/train.py      fine-tuning data and training helpers
 images/           figures used in the report
 report.md         the report; index.html renders it as a site
 requirements.txt  packages

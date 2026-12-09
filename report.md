@@ -61,6 +61,27 @@ Hugging Face: <!-- TODO: link to the model with its model card -->
 
 <!-- TODO: environment, notebook order, where the data goes, how to reproduce the final submission. -->
 
+```
+notebooks/
+  01_eda.ipynb             data overview (Kaggle CPU)
+  02_baseline.ipynb        Gemma-3-4B and MamayLM-4B, CoT baseline on the val split (Kaggle GPU)
+  03_prompting.ipynb       prompting strategies, both models (Kaggle GPU)
+  04_error_analysis.ipynb  per-skill accuracy, typical errors (Kaggle CPU)
+  05_teacher_data.ipynb    Qwen3 solutions for the train part, checked against the answer (Kaggle GPU)
+  06_sft_lora.ipynb        LoRA SFT vs best prompting (Kaggle GPU)
+  07_bonus.ipynb           bonus experiments (Kaggle GPU)
+  08_submission.ipynb      final model on test, submission checks (Kaggle GPU)
+src/
+  common.py                data loading, fixed val split, answer normalization, submission checks
+  llm.py                   model loading and batched generation (vLLM)
+  prompts.py               prompt templates, few-shot selection, answer extraction, executing model-written code
+  train.py                 fine-tuning data and training helpers
+images/                    figures for the report
+requirements.txt           packages
+```
+
+Notebooks run on Kaggle with the competition data attached; each one clones this repo and imports from `src/`. Run them in numeric order; `04` and later attach the outputs of earlier notebooks as Kaggle input.
+
 ```bash
 pip install -r requirements.txt
 ```
