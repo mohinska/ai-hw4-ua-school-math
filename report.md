@@ -1,81 +1,92 @@
 ---
-title: Homework 4 -- Ukrainian Grade-5 Math with Small LLMs
+title: Homework 4 - Ukrainian Grade-5 Math with Small LLMs
 author: Maryna Ohinska
 course: Artificial Intelligence · UCU
 date: 2026-12-12
 ---
 
-<!-- Limit: 1-2 pages of text. Tables and figures go to the Appendix. -->
+<!-- Limit: 1-2 pages of text; tables and figures do not count. -->
 
 ## Introduction
 
-<!-- TODO: task, models, metric, best validation and leaderboard result. -->
+We make a small open LLM solve Ukrainian grade-5 math word problems and output the numeric answer. The data has 1,526 train and 3,561 test problems in 29 skills, from multi-digit arithmetic and fractions to units, percentages and two-step word problems. Answers come from `google/gemma-3-4b-it` or MamayLM-4B (the same model further trained on Ukrainian); the metric is exact-match accuracy in the canonical format (`1220`, `17.7`, `9/10`).
 
-## Data and validation
+We compare prompting strategies for both models and fine-tuning on one fixed validation split.
 
-**Data.** 1,526 train problems in 29 skills (15–60 per skill) and 3,561 test problems with the same skill shares. Statements are short (median 7 words, max 189 characters). Answers: 89.5% integers, 8.9% decimals, 1.6% fractions, none negative ([`01_eda`](notebooks/01_eda.ipynb)).
+## Method
 
-**Validation.** One fixed split for all experiments: 20% of `train.csv` (306 problems), stratified by skill, seed 42 (`common.split_train_val`). The smallest skills (`G-AREA`, `G-PERIM`) have only 3 val problems, so per-skill accuracy is always reported with its size.
+### Data preparation
 
-**Answer normalization.** `common.normalize_answer` only rewrites the format of the number the model gave: comma to dot, no spaces, no trailing zeros, fractions reduced to lowest terms. It never changes the type (a decimal stays a decimal). It leaves all 1,526 train answers unchanged.
+Code: [01_eda.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/01_eda.ipynb).
 
-**Findings that shaped the method:**
+All train answers are already canonical: 89.5% integers, 8.9% decimals, 1.6% fractions, none negative. Test has the same skill shares as train.
 
-- The answer type follows the numbers in the problem: in `D-MUL10` an integer divided by 10/100/1000 gives a fraction (`207 : 10` → `207/10`), a decimal gives a decimal. The prompt states this rule; code does not convert types.
-- `F-REDUCE` and `F-MIXED` ask for one part of a fraction (numerator, whole part), so the prompt asks to answer exactly what is asked.
-- 17% of answers have 4–6 digits and column-arithmetic skills are 16% of test, which motivates tool use.
-- `steps` hold only intermediate values (48% of problems), not solutions, so SFT needs teacher solutions. `typical_errors` (1–2 per problem, 57 misconception types, never equal to the answer) are ready rejected answers for DPO. Hints exist only in train and cannot be used at inference.
+Findings and decisions:
 
-## Prompting
+- In `D-MUL10` an integer divided by 10/100/1000 gives a fraction (`207 : 10` $\rightarrow$ `207/10`), a decimal gives a decimal $\rightarrow$ the prompt states the format rule; code never converts one type into another.
+- `F-REDUCE` and `F-MIXED` ask for the numerator or the whole part, not the fraction $\rightarrow$ the prompt asks to answer exactly what is asked.
+- 17% of answers have 4-6 digits and column-arithmetic skills are 16% of test $\rightarrow$ tool use: the model writes a Python expression that we execute.
+- `steps` are only intermediate values, in 48% of problems $\rightarrow$ SFT needs teacher solutions checked against the answer.
+- `typical_errors` (1-2 per problem, 57 misconception types) are canonical and never equal to the answer $\rightarrow$ rejected answers for DPO and labels for error analysis. Hints exist only in train, so they cannot be used at inference.
 
-<!-- TODO: both models on the same val split; at least 3 strategies (e.g. zero-shot, CoT, few-shot, self-consistency, tool use); decoding settings. -->
+![Problems per skill](images/eda_skills.png)
 
-| Strategy | Gemma-3-4B | MamayLM-4B |
-|---|---:|---:|
-| | | |
-| | | |
-| | | |
+### Validation
+
+One fixed split for every comparison: 20% of train (306 problems), stratified by skill, seed 42 ([split_train_val](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/common.py)). The smallest skills have 3 val problems, so per-skill accuracy is always shown with its size. Few-shot examples and training data come only from the other 1,220 problems.
+
+### Protocol
+
+Generation with vLLM in fp16 on a Kaggle T4, greedy decoding unless a strategy needs sampling ([llm.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/llm.py)). The answer is the first number after the last `Відповідь:` in the output, else the last number ([extract_answer](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/prompts.py)); [normalize_answer](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/common.py) only rewrites its format (comma to dot, no spaces or trailing zeros, fractions in lowest terms). Each experiment changes one thing against the baseline on the same split.
+
+## Results
+
+| Model | Setup | Val accuracy | No answer | Public LB |
+|---|---|---:|---:|---:|
+| | | | | |
+
+### Baseline
+
+Code: [02_baseline.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/02_baseline.ipynb). The reference setup from the task: Ukrainian chain-of-thought prompt ending with `Відповідь: <число>`, greedy, both models.
+
+<!-- TODO after the Kaggle run: findings with numbers, per-skill figure. -->
+
+### Prompting strategies
+
+Code: [03_prompting.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/03_prompting.ipynb).
+
+<!-- TODO: zero-shot, few-shot from train, format rule, tool use, self-consistency; both models; table + findings. -->
 
 ### Error analysis
 
-<!-- TODO: weakest skills (per-skill table in Appendix), typical errors, examples. -->
+Code: [04_error_analysis.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/04_error_analysis.ipynb).
 
-## Fine-tuning
+<!-- TODO: weakest skills, overlap of model errors with typical_errors, failure examples. -->
 
-<!-- TODO: training data (teacher, verification, size), method (LoRA SFT / DPO), hyperparameters, compute; comparison with the best prompting result on the same split. -->
+### Fine-tuning
 
-| Model | Val accuracy |
-|---|---:|
-| Best prompting | |
-| Fine-tuned | |
+Code: [05_teacher_data.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/05_teacher_data.ipynb), [06_sft_lora.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/06_sft_lora.ipynb).
 
-Hugging Face: <!-- TODO: link to the model with its model card -->
+<!-- TODO: teacher, verification, data size, LoRA setup, compute; comparison with the best prompting result; Hugging Face link with model card. -->
 
-## Bonus
+### Bonus
 
-<!-- TODO: distillation / GRPO / synthetic data, and the measured effect on validation accuracy. -->
+Code: [07_bonus.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/07_bonus.ipynb).
 
-## Failed attempts
+<!-- TODO: distillation / GRPO / synthetic data and the measured effect on val accuracy. -->
 
-<!-- TODO: what did not work and why. -->
+Unsuccessful attempts: <!-- TODO -->
 
-## Final model
+## Final model and reproducibility
 
-<!-- TODO: final pipeline, selected Kaggle submissions, public LB score. -->
+<!-- TODO: final model, selected submissions with val / public / private scores. -->
 
-| Submission | Val accuracy | Public LB |
-|---|---:|---:|
-| | | |
-| | | |
-
-## How to run
-
-<!-- TODO: environment, notebook order, where the data goes, how to reproduce the final submission. -->
+Run: notebooks `02`-`08` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data via [download_data.sh](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/download_data.sh). Seed 42.
 
 ```
 notebooks/
   01_eda.ipynb             data overview (local)
-  02_baseline.ipynb        Gemma-3-4B and MamayLM-4B, CoT baseline on the val split (Kaggle GPU)
+  02_baseline.ipynb        Gemma-3-4B and MamayLM-4B, CoT baseline (Kaggle GPU)
   03_prompting.ipynb       prompting strategies, both models (Kaggle GPU)
   04_error_analysis.ipynb  per-skill accuracy, typical errors (Kaggle CPU)
   05_teacher_data.ipynb    Qwen3 solutions for the train part, checked against the answer (Kaggle GPU)
@@ -85,37 +96,19 @@ notebooks/
 src/
   common.py                data loading, fixed val split, answer normalization, submission checks
   llm.py                   model loading and batched generation (vLLM)
-  prompts.py               prompt templates, few-shot selection, answer extraction, executing model-written code
+  prompts.py               prompt templates, answer extraction, executing model-written code
   train.py                 fine-tuning data and training helpers
-images/                    figures for the report
-requirements.txt           packages
-```
-
-Notebooks run on Kaggle with the competition data attached; each one clones this repo and imports from `src/`. Run them in numeric order; `04` and later attach the outputs of earlier notebooks as Kaggle input.
-
-Local environment (data analysis, `src/` self-check; GPU packages install only on Linux):
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python src/common.py
 ```
 
 ## Conclusion
 
 <!-- TODO: main findings. -->
 
-## Appendix
+AI usage: AI (Claude) helped write and debug code; it did not generate, label or solve any data, prompts or few-shot examples. Experiment choices, interpretation and text are ours.
 
-### Data
+## References
 
-![Problems per skill](images/eda_skills.png)
-
-### Accuracy per skill
-
-| Skill | Gemma-3-4B | MamayLM-4B | Fine-tuned |
-|---|---:|---:|---:|
-| | | | |
-
-<!-- ![Accuracy per skill](images/per_skill.png) -->
+[Gemma 3](https://arxiv.org/abs/2503.19786),
+[MamayLM](https://huggingface.co/INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0),
+[Chain-of-thought](https://arxiv.org/abs/2201.11903),
+[vLLM](https://arxiv.org/abs/2309.06180)
