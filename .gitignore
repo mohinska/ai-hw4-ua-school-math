@@ -1,0 +1,11 @@
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+data/
+outputs/
+submission*.csv
+.ipynb_checkpoints/
+__pycache__/
+.DS_Store
+.venv/
+*.safetensors
