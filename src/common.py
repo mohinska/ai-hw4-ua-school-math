@@ -14,7 +14,7 @@ SEED = 42
 VAL_SIZE = 0.20          # ~305 of 1,526 train rows, ~10 per skill
 ID_COL, SKILL_COL, TEXT_COL, ANSWER_COL = "id", "skill", "statement", "answer"
 FALLBACK_ANSWER = "0"    # written when the model gives no answer
-COLORS = {"gemma": "tab:purple", "mamay": "tab:green", "finetuned": "tab:red"}   # same color per model in every chart
+COLORS = {"gemma": "tab:purple", "mamay": "tab:green", "finetuned": "tab:red", "teacher": "tab:orange"}   # same color per model in every chart
 
 JSON_COLS = ["steps", "hints", "typical_errors"]   # stored as JSON strings in train.csv
 
@@ -94,6 +94,47 @@ def typical_errors_table(train):
     return pd.concat([errors.drop(columns="typical_errors"), details], axis=1)
 
 
+# Error categories, checked in this order (04_error_analysis)
+ERROR_CATEGORIES = ["no answer", "truncated", "format", "typical error", "decimal shift", "arithmetic slip", "other"]
+SLIP_TOLERANCE = Fraction(1, 10)   # arithmetic slip: relative error up to 10% ...
+SLIP_DIGITS = 2                    # ... or an integer of the same length with at most 2 wrong digits
+SLIP_MIN_LENGTH = 3                # ... and at least 3 digits (column arithmetic; 1-digit answers are not slips)
+
+
+def as_number(text):
+    """Exact value of a canonical answer string, or None."""
+    try:
+        return Fraction(text)
+    except (ValueError, ZeroDivisionError, TypeError):
+        return None
+
+
+def error_category(answer, pred, truncated, typical_values):
+    """Why a wrong prediction is wrong: no answer, output cut at max_tokens, right value in another format,
+    one of the problem's typical (student) errors, decimal point / zeros shifted (x10^k), arithmetic slip
+    (close value, or the same number of digits with 1-2 wrong ones, as in column arithmetic), other."""
+    if not pred:
+        return "no answer"
+    if truncated:
+        return "truncated"
+    right, got = as_number(answer), as_number(pred)
+    if got is None or right is None:
+        return "other"
+    if got == right:
+        return "format"
+    if pred in typical_values:
+        return "typical error"
+    if right and got and any(got == right * Fraction(10) ** k for k in range(-6, 7) if k):
+        return "decimal shift"
+    if right and abs(got - right) <= SLIP_TOLERANCE * abs(right):
+        return "arithmetic slip"
+    if got.denominator == right.denominator == 1 and (got < 0) == (right < 0):
+        a, b = str(abs(got.numerator)), str(abs(right.numerator))
+        if len(a) == len(b) >= SLIP_MIN_LENGTH and sum(x != y for x, y in zip(a, b)) <= SLIP_DIGITS:
+            return "arithmetic slip"
+    return "other"
+
+
 def answer_type(answer):
     """Type of a canonical answer: "fraction", "decimal" or "integer"."""
     if "/" in answer:
@@ -132,13 +173,18 @@ def save_fig(name):
     plt.show()
 
 
-def save_preds(df, name, split):
-    """Write outputs/{split}_preds_{name}.csv (id, raw model output, predicted answer, ...) for later notebooks."""
+def save_output(df, filename):
+    """Write a table to WORK_DIR/outputs/filename for later notebooks (find it there with find_outputs)."""
     out_dir = os.path.join(WORK_DIR, "outputs")
     os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, f"{split}_preds_{name}.csv")
+    path = os.path.join(out_dir, filename)
     df.to_csv(path, index=False)
     return path
+
+
+def save_preds(df, name, split):
+    """Write outputs/{split}_preds_{name}.csv (id, raw model output, predicted answer, ...) for later notebooks."""
+    return save_output(df, f"{split}_preds_{name}.csv")
 
 
 def find_outputs(pattern):
@@ -156,6 +202,17 @@ def load_preds(name, split):
     return pd.read_csv(paths[0], dtype=PRED_STR_COLS, keep_default_na=False)
 
 
+def load_all_preds(split, ids):
+    """All saved predictions of earlier notebooks that cover exactly these ids, in one table
+    (one row per model, strategy, problem; a run saved twice, e.g. 02 baseline and 03 cot, is kept once)."""
+    tables = [pd.read_csv(path, dtype=PRED_STR_COLS, keep_default_na=False)
+              for path in find_outputs(f"{split}_preds_*.csv")]
+    complete = [t for t in tables if len(t) == len(ids) and set(t[ID_COL]) == set(ids)]
+    if not complete:
+        raise FileNotFoundError(f"no complete {split} predictions found: attach the outputs of 02 and 03")
+    return pd.concat(complete, ignore_index=True).drop_duplicates(["model", "strategy", ID_COL]).reset_index(drop=True)
+
+
 def load_complete_preds(name, split, ids):
     """Saved predictions for exactly these ids (a full earlier run), else None (e.g. only a quick run was saved)."""
     if not find_outputs(f"{split}_preds_{name}.csv"):
@@ -171,3 +228,12 @@ if __name__ == "__main__":
     for raw, expected in cases.items():
         assert normalize_answer(raw) == expected, (raw, normalize_answer(raw), expected)
     print("normalize_answer: ok")
+    error_cases = [(("207/10", "20.7", False, set()), "format"), (("7", "", False, set()), "no answer"),
+                   (("7", "14", True, set()), "truncated"), (("7", "14", False, {"14"}), "typical error"),
+                   (("0.001012", "0.01012", False, set()), "decimal shift"), (("12.3", "11.3", False, set()), "arithmetic slip"),
+                   (("1552", "8547", False, set()), "other"), (("0", "5", False, set()), "other"),
+                   (("406", "356", False, set()), "arithmetic slip"), (("227", "-265", False, set()), "other"),
+                   (("12", "1/4", False, set()), "other")]
+    for args, expected in error_cases:
+        assert error_category(*args) == expected, (args, error_category(*args), expected)
+    print("error_category: ok")

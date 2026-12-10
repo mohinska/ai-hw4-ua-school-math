@@ -1,0 +1,54 @@
+"""Fine-tuning data: teacher solutions checked against the answer, and SFT examples."""
+import pandas as pd
+
+from common import ANSWER_COL, ID_COL, SKILL_COL, TEXT_COL, as_number, normalize_answer
+from prompts import ANSWER_MARKER, extract_answer
+
+
+def canonical_solution(output, answer):
+    """The solution with its final line rewritten to the canonical answer ("Відповідь: 207/10"):
+    everything before the last "Відповідь:" plus the answer. None if the output has no such line."""
+    text = output.strip()
+    markers = list(ANSWER_MARKER.finditer(text))
+    if not markers:
+        return None
+    return f"{text[:markers[-1].start()].rstrip()}\nВідповідь: {answer}".strip()
+
+
+def is_verified(output, answer):
+    """The output ends with "Відповідь:" and its number has the same value as the reference answer
+    (the format may differ: 20.7 for 207/10 is accepted and rewritten by canonical_solution)."""
+    stated, has_marker = extract_answer(output)
+    if not has_marker or stated is None:
+        return False
+    value = as_number(normalize_answer(stated))
+    return value is not None and value == as_number(answer)
+
+
+def verify_solutions(df, generations, teacher, max_per_problem=1):
+    """Teacher solutions that reach the reference answer, at most max_per_problem per problem, in canonical form.
+    Returns (solutions table, per-problem table with the number of samples and of verified ones)."""
+    rows, stats = [], []
+    for (_, problem), generation in zip(df.iterrows(), generations):
+        verified = [o for o in generation["outputs"] if is_verified(o, problem[ANSWER_COL])]
+        stats.append({ID_COL: problem[ID_COL], SKILL_COL: problem[SKILL_COL],
+                      "samples": len(generation["outputs"]), "verified": len(verified)})
+        for output in list(dict.fromkeys(verified))[:max_per_problem]:   # distinct outputs only
+            rows.append({ID_COL: problem[ID_COL], SKILL_COL: problem[SKILL_COL], TEXT_COL: problem[TEXT_COL],
+                         ANSWER_COL: problem[ANSWER_COL], "solution": canonical_solution(output, problem[ANSWER_COL]),
+                         "teacher": teacher})
+    columns = [ID_COL, SKILL_COL, TEXT_COL, ANSWER_COL, "solution", "teacher"]
+    return pd.DataFrame(rows, columns=columns), pd.DataFrame(stats)
+
+
+if __name__ == "__main__":
+    assert canonical_solution("207 : 10 = 20,7\nВідповідь: 20,7", "207/10") == "207 : 10 = 20,7\nВідповідь: 207/10"
+    assert canonical_solution("Крок 1.\nВідповідь: **12**.", "12") == "Крок 1.\nВідповідь: 12"
+    assert canonical_solution("Отже, 12", "12") is None
+    assert is_verified("Відповідь: 20,7", "207/10") and is_verified("Відповідь: 1 220 грн", "1220")
+    assert not is_verified("Відповідь: 21", "207/10") and not is_verified("Сума 12", "12")
+    problems = pd.DataFrame({ID_COL: ["a", "b"], SKILL_COL: ["S", "S"], TEXT_COL: ["x", "y"], ANSWER_COL: ["5", "7"]})
+    gens = [{"outputs": ["Відповідь: 5", "Відповідь: 5", "Відповідь: 6"]}, {"outputs": ["Відповідь: 8"]}]
+    solutions, stats = verify_solutions(problems, gens, "teacher", max_per_problem=2)
+    assert list(solutions[ID_COL]) == ["a"] and list(stats["verified"]) == [2, 0]   # duplicate output kept once
+    print("train.py self-check passed")
