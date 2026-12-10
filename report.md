@@ -74,7 +74,7 @@ Code: [05_teacher_data.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/
 
 ### Bonus
 
-Code: [07_bonus.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/07_bonus.ipynb).
+Code: [07_grpo.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/07_grpo.ipynb).
 
 <!-- TODO: distillation / GRPO / synthetic data and the measured effect on val accuracy. -->
 
@@ -94,7 +94,7 @@ notebooks/
   04_error_analysis.ipynb  per-skill accuracy, typical errors (Kaggle CPU)
   05_teacher_data.ipynb    Qwen3 solutions for the train part, checked against the answer (Kaggle GPU)
   06_sft_lora.ipynb        LoRA SFT vs best prompting (Kaggle GPU)
-  07_bonus.ipynb           bonus experiments (Kaggle GPU)
+  07_grpo.ipynb            GRPO on verifiable answers (Kaggle GPU)
   08_submission.ipynb      final model on test, submission checks (Kaggle GPU)
 src/
   common.py                data loading, fixed val split, answer normalization, submission checks

@@ -1,8 +1,8 @@
-"""Fine-tuning data: teacher solutions checked against the answer, and SFT examples."""
+"""Fine-tuning: teacher solutions checked against the answer (SFT data) and GRPO with an exact-match reward."""
 import pandas as pd
 
 from common import ANSWER_COL, ID_COL, SKILL_COL, TEXT_COL, as_number, normalize_answer
-from prompts import ANSWER_MARKER, extract_answer
+from prompts import ANSWER_MARKER, build_conversations, extract_answer, parse_output
 
 
 def canonical_solution(output, answer):
@@ -41,6 +41,26 @@ def verify_solutions(df, generations, teacher, max_per_problem=1):
     return pd.DataFrame(rows, columns=columns), pd.DataFrame(stats)
 
 
+# LoRA on the language model only: Gemma 3 loads with its vision tower, which text problems never use
+LORA_TARGETS = r".*language_model.*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)"
+
+
+def grpo_dataset(df, template, examples_by_skill=None):
+    """GRPO prompts: {"prompt": chat messages, "answer": reference answer} per problem (datasets.Dataset)."""
+    from datasets import Dataset
+    conversations = build_conversations(df, template, examples_by_skill)
+    return Dataset.from_list([{"prompt": c, "answer": a} for c, a in zip(conversations, df[ANSWER_COL])])
+
+
+def exact_match_reward(parse="answer"):
+    """GRPO reward: 1 if the completion's canonical prediction equals the reference answer (the competition
+    metric, so the answer format is rewarded too), else 0. parse="tool" executes the model's expression."""
+    def exact_match(completions, answer, **kwargs):
+        texts = [c[-1]["content"] if isinstance(c, list) else c for c in completions]   # chat or plain completions
+        return [float(parse_output(text, parse)[2] == ref) for text, ref in zip(texts, answer)]
+    return exact_match
+
+
 if __name__ == "__main__":
     assert canonical_solution("207 : 10 = 20,7\nВідповідь: 20,7", "207/10") == "207 : 10 = 20,7\nВідповідь: 207/10"
     assert canonical_solution("Крок 1.\nВідповідь: **12**.", "12") == "Крок 1.\nВідповідь: 12"
@@ -51,4 +71,8 @@ if __name__ == "__main__":
     gens = [{"outputs": ["Відповідь: 5", "Відповідь: 5", "Відповідь: 6"]}, {"outputs": ["Відповідь: 8"]}]
     solutions, stats = verify_solutions(problems, gens, "teacher", max_per_problem=2)
     assert list(solutions[ID_COL]) == ["a"] and list(stats["verified"]) == [2, 0]   # duplicate output kept once
+    reward = exact_match_reward()
+    completions = [[{"role": "assistant", "content": "Відповідь: 20,7"}], [{"role": "assistant", "content": "Відповідь: 207/10"}]]
+    assert reward(completions, ["207/10", "207/10"]) == [0.0, 1.0]   # exact match, as the metric: 20.7 != 207/10
+    assert exact_match_reward("tool")(["Вираз: 207 / 10"], ["207/10"]) == [1.0]
     print("train.py self-check passed")
