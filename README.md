@@ -34,9 +34,9 @@ All comparisons use one fixed validation split from `train.csv`, stratified by s
 | 3. Prompting | zero-shot, CoT, few-shot from train, plan-then-solve, self-consistency, tool use (model writes a Python expression that we execute), both models | [`03_prompting`](notebooks/03_prompting.ipynb) |
 | 4. Error analysis | accuracy per skill, typical errors, overlap with `typical_errors` | [`04_error_analysis`](notebooks/04_error_analysis.ipynb) |
 | 5. Teacher data | Qwen3 solutions for train problems, kept only if the final answer matches | [`05_teacher_data`](notebooks/05_teacher_data.ipynb) |
-| 6. Fine-tuning | LoRA SFT (Unsloth, 4-bit) on verified teacher solutions vs the best prompting result | [`06_sft_lora`](notebooks/06_sft_lora.ipynb) |
+| 6. Fine-tuning | LoRA SFT (TRL + PEFT, float32) on verified teacher solutions vs the best prompting result; adapter and model card on Hugging Face | [`06_sft_lora`](notebooks/06_sft_lora.ipynb) |
 | 7. GRPO (bonus) | reinforcement learning on the model's own attempts: reward 1 if the answer exactly matches the train answer, LoRA (TRL `GRPOTrainer`), compared with the same prompt without training | [`07_grpo`](notebooks/07_grpo.ipynb) |
-| 8. Submission | final model on test, answer normalization, format checks | [`08_submission`](notebooks/08_submission.ipynb) |
+| 8. Submission | the setup chosen on val (model, strategy, optional adapter): val check, test predictions, answer normalization, format checks | [`08_submission`](notebooks/08_submission.ipynb) |
 
 ## Repository
 

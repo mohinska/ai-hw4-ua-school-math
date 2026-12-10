@@ -1,8 +1,8 @@
-"""Fine-tuning: teacher solutions checked against the answer (SFT data) and GRPO with an exact-match reward."""
+"""Fine-tuning: teacher solutions checked against the answer, SFT data, GRPO reward, model card and publishing."""
 import pandas as pd
 
 from common import ANSWER_COL, ID_COL, SKILL_COL, TEXT_COL, as_number, normalize_answer
-from prompts import ANSWER_MARKER, build_conversations, extract_answer, extract_expression, parse_output, safe_eval
+from prompts import ANSWER_MARKER, TEMPLATES, build_conversations, extract_answer, extract_expression, parse_output, safe_eval
 
 
 def canonical_solution(output, answer):
@@ -66,6 +66,94 @@ def exact_match_reward(parse="answer"):
     return exact_match
 
 
+def sft_dataset(solutions, template):
+    """SFT examples: the student's prompt -> the verified teacher solution (prompt-completion format, so the loss
+    is computed on the solution only). datasets.Dataset with "prompt" and "completion" chat messages."""
+    from datasets import Dataset
+    conversations = build_conversations(solutions, template)
+    return Dataset.from_list([{"prompt": c, "completion": [{"role": "assistant", "content": s}]}
+                              for c, s in zip(conversations, solutions["solution"])])
+
+
+def model_card(repo_id, base_model, template, data, lora, training, results, code_url):
+    """Hugging Face model card (README.md) of a LoRA adapter: base model, training data and how it was made,
+    training setup, accuracy on the validation split. data, lora, training: {name: value}; results: {setup: accuracy}."""
+    def rows(values):
+        return "\n".join(f"| {k} | {v} |" for k, v in values.items())
+    return f"""---
+base_model: {base_model}
+library_name: peft
+license: gemma
+language: [uk]
+tags: [lora, sft, math, distillation]
+---
+
+# {repo_id.split("/")[-1]}
+
+LoRA adapter for [{base_model}](https://huggingface.co/{base_model}) that solves Ukrainian grade-5 math word problems
+step by step and ends with `Відповідь: <число>`. Homework 4 of the AI course at UCU (Kaggle competition on Kmit Math 5).
+Code: {code_url}
+
+## Training data
+
+Distillation with rejection sampling: an open teacher model solved the problems of the train part of a fixed split of the
+competition's `train.csv` (the validation problems were never used); a solution was kept only if its final answer equals
+the reference answer, and its last line was rewritten to the canonical answer format. No proprietary models were used.
+
+| | |
+|---|---|
+{rows(data)}
+
+## Training setup
+
+Prompt (the same at training and inference, `{{statement}}` is the problem):
+
+```
+{TEMPLATES[template]}
+```
+
+| LoRA | |
+|---|---|
+{rows(lora)}
+
+| Training | |
+|---|---|
+{rows(training)}
+
+## Results
+
+Exact-match accuracy on the validation split (stratified by skill, seed 42), greedy decoding:
+
+| Setup | Accuracy |
+|---|---|
+{rows({k: f"{v:.1%}" for k, v in results.items()})}
+
+## Usage
+
+```python
+from peft import PeftModel
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+tokenizer = AutoTokenizer.from_pretrained("{base_model}")
+model = AutoModelForCausalLM.from_pretrained("{base_model}", dtype="float32")   # Gemma 3 overflows in float16
+model = PeftModel.from_pretrained(model, "{repo_id}").merge_and_unload()
+```
+"""
+
+
+def publish_adapter(adapter_dir, repo_id, card):
+    """Write the model card into the adapter folder and upload the folder to a public Hugging Face model repo.
+    Needs HF_TOKEN with write access. Returns the repo URL."""
+    import os
+    from huggingface_hub import HfApi
+    with open(os.path.join(adapter_dir, "README.md"), "w") as f:
+        f.write(card)
+    api = HfApi()
+    api.create_repo(repo_id, repo_type="model", private=False, exist_ok=True)
+    api.upload_folder(folder_path=adapter_dir, repo_id=repo_id, repo_type="model")
+    return f"https://huggingface.co/{repo_id}"
+
+
 if __name__ == "__main__":
     assert canonical_solution("207 : 10 = 20,7\nВідповідь: 20,7", "207/10") == "207 : 10 = 20,7\nВідповідь: 207/10"
     assert canonical_solution("Крок 1.\nВідповідь: **12**.", "12") == "Крок 1.\nВідповідь: 12"
@@ -82,4 +170,7 @@ if __name__ == "__main__":
     completions = [[{"role": "assistant", "content": "Відповідь: 20,7"}], [{"role": "assistant", "content": "Відповідь: 207/10"}]]
     assert reward(completions, ["207/10", "207/10"]) == [0.0, 1.0]   # exact match, as the metric: 20.7 != 207/10
     assert exact_match_reward("tool")(["Вираз: 207 / 10"], ["207/10"]) == [1.0]
+    card = model_card("user/adapter", "google/gemma-3-4b-it", "cot", {"SFT examples": 2}, {"r": 16}, {"epochs": 2},
+                      {"base CoT": 0.843, "SFT": 0.9}, "https://github.com/x/y")
+    assert "base_model: google/gemma-3-4b-it" in card and "| SFT | 90.0% |" in card and "Міркуй крок за кроком" in card
     print("train.py self-check passed")

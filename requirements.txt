@@ -13,7 +13,5 @@ datasets; sys_platform == "linux"
 accelerate==1.16.0; sys_platform == "linux"
 peft==0.22.0; sys_platform == "linux"
 trl==1.20.0; sys_platform == "linux"
-bitsandbytes; sys_platform == "linux"
-unsloth; sys_platform == "linux"
 huggingface_hub==2.6.0
 kaggle==2.2.5

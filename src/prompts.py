@@ -33,6 +33,18 @@ TEMPLATES = {
              "В останньому рядку напиши лише вираз у форматі:\nВираз: <вираз>\n\nЗадача: {statement}"),
 }
 
+N_SHOTS = 3               # few-shot examples per skill
+GREEDY = {"temperature": 0.0, "max_tokens": 1024}
+# Prompting strategies (03): template, how the answer is parsed, decoding; saved_as: the name 02 saved CoT under
+STRATEGIES = {
+    "zero_shot": {"template": "zero_shot", "parse": "answer", "sampling": {"temperature": 0.0, "max_tokens": 32}},
+    "cot": {"template": "cot", "parse": "answer", "sampling": GREEDY, "saved_as": "baseline"},
+    "plan_solve": {"template": "plan_solve", "parse": "answer", "sampling": GREEDY},
+    "few_shot": {"template": "few_shot", "parse": "answer", "sampling": GREEDY},
+    "tool": {"template": "tool", "parse": "tool", "sampling": {"temperature": 0.0, "max_tokens": 512}},
+    "self_consistency": {"template": "cot", "parse": "answer", "sampling": {"temperature": 0.7, "max_tokens": 1024, "n": 5}},
+}
+
 ANSWER_MARKER = re.compile(r"відповідь\s*[:：]", re.IGNORECASE)
 EXPRESSION_MARKER = re.compile(r"вираз\s*[:：]", re.IGNORECASE)
 CODE_BLOCK = re.compile(r"```(?:python)?\s*\n(.*?)```", re.DOTALL)
@@ -44,7 +56,7 @@ MAX_POWER = 64            # safe_eval: largest exponent, keeps model-written ** 
 MAX_DIGITS = 30           # safe_eval: results with more digits are treated as a failed expression
 
 
-def pick_examples(pool, n_shots, seed=SEED):
+def pick_examples(pool, n_shots=N_SHOTS, seed=SEED):
     """Few-shot examples per skill: n_shots (statement, answer) pairs sampled from pool, the train part only."""
     return {skill: list(rows.sample(min(n_shots, len(rows)), random_state=seed)[[TEXT_COL, ANSWER_COL]]
                         .itertuples(index=False, name=None))

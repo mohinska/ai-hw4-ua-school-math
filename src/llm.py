@@ -17,13 +17,17 @@ MAX_MODEL_LEN = 4096      # statements are < 200 characters; room for instructio
 BATCH_SIZE = 16           # sequences per batch: KV cache of 16 x ~1.2k tokens in float32 is ~4.3 GB
 
 
-def load_model(model_id):
-    """Model on all visible GPUs (device_map="auto") and its tokenizer with left padding for batched generation."""
+def load_model(model_id, adapter=None):
+    """Model on all visible GPUs (device_map="auto") and its tokenizer with left padding for batched generation.
+    adapter: a LoRA adapter (local folder or Hugging Face repo) merged into the weights, e.g. the model from 06."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
     tokenizer = AutoTokenizer.from_pretrained(model_id, padding_side="left")
     model = AutoModelForCausalLM.from_pretrained(model_id, dtype=getattr(torch, DTYPE), device_map="auto",
                                                  attn_implementation=ATTENTION)
+    if adapter:
+        from peft import PeftModel
+        model = PeftModel.from_pretrained(model, adapter).merge_and_unload()
     return model.eval(), tokenizer
 
 
@@ -79,12 +83,12 @@ def generate(model, tokenizer, conversations, temperature=0.0, max_tokens=1024, 
     return results
 
 
-def generate_runs(model_id, runs, on_done=None):
+def generate_runs(model_id, runs, on_done=None, adapter=None):
     """Load a model once and generate every named run: {name: {"conversations": [...], "sampling": {...}}}.
     on_done(name, generations) is called after each run (to save it before the next one), then the GPUs are freed.
-    Returns {name: generations}."""
+    adapter: LoRA adapter merged into the model (see load_model). Returns {name: generations}."""
     import torch
-    model, tokenizer = load_model(model_id)
+    model, tokenizer = load_model(model_id, adapter)
     results = {}
     for name, run in runs.items():
         results[name] = generate(model, tokenizer, run["conversations"], **run["sampling"])
@@ -96,11 +100,11 @@ def generate_runs(model_id, runs, on_done=None):
     return results
 
 
-def generate_with(model_id, batches, **sampling):
+def generate_with(model_id, batches, adapter=None, **sampling):
     """Load a model, generate for every named batch of conversations ({"val": [...], "test": [...]}) with the same
     sampling, free the GPUs."""
     runs = {name: {"conversations": conversations, "sampling": sampling} for name, conversations in batches.items()}
-    return generate_runs(model_id, runs)
+    return generate_runs(model_id, runs, adapter=adapter)
 
 
 if __name__ == "__main__":
