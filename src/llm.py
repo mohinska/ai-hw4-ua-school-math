@@ -14,7 +14,7 @@ MODELS = {
 DTYPE = "float32"
 ATTENTION = "sdpa"        # PyTorch attention kernels, run in float32 on T4 without Triton
 MAX_MODEL_LEN = 4096      # statements are < 200 characters; room for instructions, few-shot and CoT
-BATCH_SIZE = 16           # KV cache of 16 x ~1.2k tokens in float32 is ~5 GB, what is left after the weights
+BATCH_SIZE = 16           # sequences per batch: KV cache of 16 x ~1.2k tokens in float32 is ~4.3 GB
 
 
 def load_model(model_id):
@@ -66,26 +66,41 @@ def generate_batch(model, tokenizer, conversations, temperature, max_tokens, n):
 
 def generate(model, tokenizer, conversations, temperature=0.0, max_tokens=1024, n=1, seed=SEED,
              batch_size=BATCH_SIZE):
-    """Generate for a list of chat conversations in batches. Returns one dict per conversation:
+    """Generate for a list of chat conversations in batches of batch_size sequences (batch_size // n prompts,
+    so n samples per prompt do not grow the KV cache). Returns one dict per conversation:
     outputs (n texts), mean generated tokens, whether any output hit max_tokens."""
     import torch
     torch.manual_seed(seed)
+    prompts_per_batch = max(1, batch_size // n)
     results = []
-    for start in tqdm(range(0, len(conversations), batch_size), desc="batches"):
-        results += generate_batch(model, tokenizer, conversations[start:start + batch_size],
+    for start in tqdm(range(0, len(conversations), prompts_per_batch), desc="batches"):
+        results += generate_batch(model, tokenizer, conversations[start:start + prompts_per_batch],
                                   temperature, max_tokens, n)
     return results
 
 
-def generate_with(model_id, batches, **sampling):
-    """Load a model, generate for every named batch of conversations ({"val": [...], "test": [...]}), free the GPUs."""
+def generate_runs(model_id, runs, on_done=None):
+    """Load a model once and generate every named run: {name: {"conversations": [...], "sampling": {...}}}.
+    on_done(name, generations) is called after each run (to save it before the next one), then the GPUs are freed.
+    Returns {name: generations}."""
     import torch
     model, tokenizer = load_model(model_id)
-    results = {name: generate(model, tokenizer, conversations, **sampling) for name, conversations in batches.items()}
+    results = {}
+    for name, run in runs.items():
+        results[name] = generate(model, tokenizer, run["conversations"], **run["sampling"])
+        if on_done:
+            on_done(name, results[name])
     del model
     gc.collect()
     torch.cuda.empty_cache()
     return results
+
+
+def generate_with(model_id, batches, **sampling):
+    """Load a model, generate for every named batch of conversations ({"val": [...], "test": [...]}) with the same
+    sampling, free the GPUs."""
+    runs = {name: {"conversations": conversations, "sampling": sampling} for name, conversations in batches.items()}
+    return generate_runs(model_id, runs)
 
 
 if __name__ == "__main__":

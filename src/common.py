@@ -22,6 +22,7 @@ ON_KAGGLE = os.path.exists("/kaggle/input")
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK_DIR = "/kaggle/working" if ON_KAGGLE else REPO_ROOT   # locally: images/ and outputs/ of the repo
 STR_COLS = {ID_COL: str, ANSWER_COL: str}   # ids like "749339" and answers like "3.5" stay exact strings
+PRED_STR_COLS = {**STR_COLS, "pred": str, "extracted": str, "samples": str, "output": str}   # saved predictions
 
 
 def find_data_dir():
@@ -101,7 +102,7 @@ def answer_type(answer):
 
 
 def accuracy_by(df, group_col, correct_col="correct"):
-    """Accuracy per group (e.g. skill) with бgroup size, weakest first."""
+    """Accuracy per group (e.g. skill) with group size, weakest first."""
     return (df.groupby(group_col)[correct_col]
               .agg(n="size", accuracy="mean")
               .round(3).sort_values("accuracy"))
@@ -152,7 +153,15 @@ def load_preds(name, split):
     paths = find_outputs(f"{split}_preds_{name}.csv")
     if not paths:
         raise FileNotFoundError(f"{split}_preds_{name}.csv not found: attach the notebook output as Kaggle input")
-    return pd.read_csv(paths[0], dtype={ID_COL: str, ANSWER_COL: str, "pred": str}, keep_default_na=False)
+    return pd.read_csv(paths[0], dtype=PRED_STR_COLS, keep_default_na=False)
+
+
+def load_complete_preds(name, split, ids):
+    """Saved predictions for exactly these ids (a full earlier run), else None (e.g. only a quick run was saved)."""
+    if not find_outputs(f"{split}_preds_{name}.csv"):
+        return None
+    preds = load_preds(name, split)
+    return preds if set(preds[ID_COL]) == set(ids) and len(preds) == len(ids) else None
 
 
 if __name__ == "__main__":
