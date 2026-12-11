@@ -23,11 +23,11 @@ All train answers are already canonical: 89.5% integers, 8.9% decimals, 1.6% fra
 
 Findings and decisions:
 
-- In `D-MUL10` an integer divided by 10/100/1000 gives a fraction (`207 : 10` $\rightarrow$ `207/10`), a decimal gives a decimal $\rightarrow$ few-shot examples of the same skill show the format; code never converts one type into another.
-- `F-REDUCE` and `F-MIXED` ask for the numerator or the whole part, not the fraction $\rightarrow$ the prompt asks to answer exactly what is asked.
+- In `D-MUL10` an integer divided by 10/100/1000 gives a fraction (`207 : 10` $\rightarrow$ `207/10`), a decimal gives a decimal $\rightarrow$ the format has to come from the model: tool use keeps an integer division as a fraction, SFT solutions end with the canonical answer; code never converts one type into another.
+- `F-REDUCE` and `F-MIXED` ask for one part of the result (numerator, denominator, whole part, the largest number to reduce by), not the fraction $\rightarrow$ a known error type to check: with CoT, `F-REDUCE` is 82% (Gemma) / 55% (MamayLM), e.g. `12/48` reduced to `1/4` when the question asks for 12.
 - 17% of answers have 4-6 digits and column-arithmetic skills are 16% of test $\rightarrow$ tool use: the model writes a Python expression that we execute.
 - `steps` are only intermediate values, in 48% of problems $\rightarrow$ SFT needs teacher solutions checked against the answer.
-- `typical_errors` (1-2 per problem, 57 misconception types) are canonical and never equal to the answer $\rightarrow$ rejected answers for DPO and labels for error analysis. Hints exist only in train, so they cannot be used at inference.
+- `typical_errors` (1-2 per problem, 57 misconception types) are canonical and never equal to the answer $\rightarrow$ labels for error analysis: a wrong answer equal to a typical error is a known misconception. Hints exist only in train, so they cannot be used at inference.
 
 ![Problems per skill](images/eda_skills.png)
 
@@ -45,6 +45,8 @@ Generation with Hugging Face transformers on Kaggle T4 x2 in float32, batches of
 |---|---|---:|---:|---:|
 | Gemma-3-4B | CoT baseline | 84.3% | 0% | - |
 | MamayLM-4B | CoT baseline | 83.3% | 0% | - |
+| Gemma-3-4B | tool use (Python expression) | 88.2% | 2.3% | - |
+| MamayLM-4B | self-consistency, 5 samples | **90.8%** | 0% | - |
 
 ### Baseline
 
@@ -58,19 +60,45 @@ The two models are within 1 point (3 problems), but fail on different problems: 
 
 Code: [03_prompting.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/03_prompting.ipynb).
 
-<!-- TODO after the Kaggle run: zero-shot, CoT, plan-and-solve, few-shot from train, tool use, self-consistency; both models; table + findings. -->
+Six strategies on the same 306 problems: zero-shot, CoT, plan-and-solve, few-shot from train, tool use, self-consistency (5 samples at temperature 0.7, majority vote).
+
+| Strategy | Gemma | MamayLM | Tokens per answer (Gemma) |
+|---|---:|---:|---:|
+| self-consistency | 89.5% | **90.8%** | 5 x 200 |
+| tool use | 88.2% | 41.5% | 70 |
+| plan-and-solve | 87.3% | 86.3% | 311 |
+| CoT (baseline) | 84.3% | 83.3% | 201 |
+| zero-shot | 27.8% | 71.2% | 9-30 |
+
+- **Tool use fixes arithmetic, not reasoning.** With Gemma writing one Python expression that we execute, the column and decimal skills reach 100% (`D-MUL10` 58% $
+ightarrow$ 100%, `N-SUB-MULTI` +50 points) at a third of the CoT tokens. It fails where the answer is not one formula: `N-DIVTEST` (count the numbers divisible by 2) $-75$ points, `F-MIXED` $-57$.
+- **MamayLM does not follow the tool format:** 56% of its outputs have no usable expression; 171 of 172 are multi-line programs with variables and `print`, which our one-expression evaluator does not run.
+- **Self-consistency** fixes 27 (Gemma) / 35 (MamayLM) CoT errors and breaks 11 / 12, at 5x the cost.
+- **MamayLM's decimal-addition failure is prompt-specific:** `D-ADD` is 18% with CoT but 100% with plan-and-solve and zero-shot.
+- **The strategies fail on different problems:** Gemma tool or MamayLM self-consistency solves 97.7% of val, any strategy 99%, against 90.8% for the best single one.
+- Gemma zero-shot (27.8%) is not a real score: Gemma reasons anyway and 77% of its answers hit the 32-token limit.
+
+![Prompting strategies, both models](images/prompting_accuracy.png)
 
 ### Error analysis
 
 Code: [04_error_analysis.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/04_error_analysis.ipynb).
 
-<!-- TODO: weakest skills, overlap of model errors with typical_errors, failure examples. -->
+Every wrong answer gets one category ([error_category](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/common.py)): no answer, truncated, right value in the wrong format, equal to one of the problem's `typical_errors` (a known student misconception), decimal point shifted, arithmetic slip (within 10% or at most 2 wrong digits), other.
+
+- Only 12-23% of the models' errors are student misconceptions; the most frequent are a common divisor instead of a multiple in `N-LCM` and cutting off digits in `N-ROUND`.
+- Most other errors are a wrong procedure rather than a wrong digit: a common divisor instead of the greatest one in `N-GCD`, decimals aligned as integers in `D-SUB` (`17,12 - 1,4` $\rightarrow$ `169.8`).
+- Self-consistency removes random errors (slips 18 $\rightarrow$ 10 for MamayLM, 'other' 24 $\rightarrow$ 13 for Gemma) but not format errors, because all samples make the same format choice. The 14 problems that both models' best setups miss are mostly systematic: `207 : 10` answered `20.7` instead of `207/10`, "the largest number to reduce 12/48 by" answered with the reduced fraction, and 1 t taken as 100 centners (`16 т 3 ц` $\rightarrow$ `1603`); both models give the same wrong answer.
+
+![Error categories](images/errors_by_category.png)
 
 ### Fine-tuning
 
 Code: [05_teacher_data.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/05_teacher_data.ipynb), [06_sft_lora.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/06_sft_lora.ipynb).
 
-<!-- TODO: teacher, verification, data size, LoRA setup, compute; comparison with the best prompting result; Hugging Face link with model card. -->
+Teacher data: [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) solved each of the 1,220 train-part problems twice (CoT prompt of the students, temperature 0.7); a solution is kept only if its answer equals the train answer in value, and its last line is rewritten to the canonical answer. The teacher solves 99.3% of the problems (1,212 kept; 4 of the 8 lost problems were cut at the 768-token limit), so the SFT data covers every skill (at least 96% per skill).
+
+<!-- TODO: LoRA setup, compute; comparison with the best prompting result; Hugging Face link with model card. -->
 
 ### Bonus
 
@@ -78,7 +106,7 @@ Code: [07_grpo.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/mai
 
 <!-- TODO: distillation / GRPO / synthetic data and the measured effect on val accuracy. -->
 
-Unsuccessful attempts: vLLM could not run Gemma 3 on Kaggle T4: it refuses float16 for this model, and in float32 its Triton attention kernel needs 80 KB of shared memory for head size 256 while T4 has 64 KB. We generate with transformers instead (slower, but no custom kernels). <!-- TODO: more -->
+Unsuccessful attempts: vLLM could not run Gemma 3 on Kaggle T4: it refuses float16 for this model, and in float32 its Triton attention kernel needs 80 KB of shared memory for head size 256 while T4 has 64 KB. We generate with transformers instead (slower, but no custom kernels). Few-shot from train failed (Gemma 9.2%, MamayLM 33.0%): the examples were written as `Задача: ... Відповідь: ...` and the real problem came last in the same form, so the models wrote and solved a new problem of their own instead (e.g. "Скільки сантиметрів у 3 метрах?" for a problem about hours); examples as separate chat turns should fix it. <!-- TODO: more -->
 
 ## Final model and reproducibility
 
@@ -118,4 +146,6 @@ AI usage: AI (Claude) helped write and debug code; it did not generate, label or
 [Few-shot prompting](https://arxiv.org/abs/2005.14165),
 [Plan-and-Solve](https://arxiv.org/abs/2305.04091),
 [Program-aided LM](https://arxiv.org/abs/2211.10435),
-[Self-consistency](https://arxiv.org/abs/2203.11171)
+[Self-consistency](https://arxiv.org/abs/2203.11171),
+[Qwen3](https://arxiv.org/abs/2505.09388),
+[Rejection-sampling fine-tuning](https://arxiv.org/abs/2308.01825)
