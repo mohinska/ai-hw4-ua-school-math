@@ -131,6 +131,7 @@ notebooks/
   07_grpo.ipynb            GRPO on verifiable answers (Kaggle GPU)
   08_submission.ipynb      final model on test, submission checks (Kaggle GPU)
   09_synthetic_sft.ipynb   synthetic problems from Qwen3, SFT v2 vs SFT v1 (Colab A100)
+  10_sft_tool.ipynb        SFT on verified teacher programs (tool use) (Colab A100)
 src/
   common.py                data loading, fixed val split, answer normalization, submission checks
   llm.py                   model loading and batched generation (transformers)
@@ -138,11 +139,6 @@ src/
   train.py                 fine-tuning data and training helpers
 ```
 
-## Conclusion
-
-<!-- TODO: main findings. -->
-
-AI usage: AI (Claude) helped write and debug code; it did not generate, label or solve any data, prompts or few-shot examples. Experiment choices, interpretation and text are ours.
 
 ## References
 

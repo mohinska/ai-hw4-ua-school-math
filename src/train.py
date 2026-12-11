@@ -145,14 +145,14 @@ tags: [lora, sft, math, distillation]
 # {repo_id.split("/")[-1]}
 
 LoRA adapter for [{base_model}](https://huggingface.co/{base_model}) that solves Ukrainian grade-5 math word problems
-step by step and ends with `Відповідь: <число>`. Homework 4 of the AI course at UCU (Kaggle competition on Kmit Math 5).
+(prompt and answer format below). Homework 4 of the AI course at UCU (Kaggle competition on Kmit Math 5).
 Code: {code_url}
 
 ## Training data
 
 Distillation with rejection sampling: an open teacher model solved the problems of the train part of a fixed split of the
-competition's `train.csv` (the validation problems were never used); a solution was kept only if its final answer equals
-the reference answer, and its last line was rewritten to the canonical answer format. No proprietary models were used.
+competition's `train.csv` (the validation problems were never used); a solution was kept only if its answer equals
+the reference answer (how it was checked: see the table). No proprietary models were used.
 
 | | |
 |---|---|
