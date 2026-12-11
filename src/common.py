@@ -187,6 +187,23 @@ def save_preds(df, name, split):
     return save_output(df, f"{split}_preds_{name}.csv")
 
 
+def download_kaggle_inputs(repo_dir, competition, kernels=()):
+    """Outside Kaggle (Colab): competition files into repo_dir/data, CSV outputs of earlier Kaggle runs into
+    repo_dir/outputs, with the Kaggle CLI (KAGGLE_API_TOKEN in the environment)."""
+    import shutil
+    import subprocess
+    import zipfile
+    subprocess.run(["kaggle", "competitions", "download", "-c", competition, "-p", f"{repo_dir}/data", "-q"], check=True)
+    for archive in glob.glob(f"{repo_dir}/data/*.zip"):
+        zipfile.ZipFile(archive).extractall(f"{repo_dir}/data")
+    os.makedirs(f"{repo_dir}/outputs", exist_ok=True)
+    for kernel in kernels:
+        subprocess.run(["kaggle", "kernels", "output", kernel, "-p", "/tmp/kaggle_outputs", "-q"], check=True)
+    for csv in glob.glob("/tmp/kaggle_outputs/outputs/*.csv"):
+        shutil.copy(csv, f"{repo_dir}/outputs/")
+    print(f"data: {sorted(os.listdir(f'{repo_dir}/data'))} | outputs: {len(os.listdir(f'{repo_dir}/outputs'))} files")
+
+
 def find_outputs(pattern):
     """Files written by earlier notebooks: attached as Kaggle input (notebook output) or in this session."""
     found = glob.glob(f"/kaggle/input/**/{pattern}", recursive=True)

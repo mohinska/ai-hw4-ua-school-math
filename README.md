@@ -37,6 +37,7 @@ All comparisons use one fixed validation split from `train.csv`, stratified by s
 | 6. Fine-tuning | LoRA SFT (TRL + PEFT, float32) on verified teacher solutions vs the best prompting result; adapter and model card on Hugging Face | [`06_sft_lora`](notebooks/06_sft_lora.ipynb) |
 | 7. GRPO (bonus) | reinforcement learning on the model's own attempts: reward 1 if the answer exactly matches the train answer, LoRA (TRL `GRPOTrainer`), compared with the same prompt without training | [`07_grpo`](notebooks/07_grpo.ipynb) |
 | 8. Submission | the setup chosen on val (model, strategy, optional adapter): val check, test predictions, answer normalization, format checks | [`08_submission`](notebooks/08_submission.ipynb) |
+| 9. Synthetic data (bonus) | Qwen3 writes new problems from train-part examples; answer from its executed expression, kept if its CoT solution agrees; SFT v2 (teacher + synthetic) vs SFT v1 on val | [`09_synthetic_sft`](notebooks/09_synthetic_sft.ipynb) |
 
 ## Repository
 

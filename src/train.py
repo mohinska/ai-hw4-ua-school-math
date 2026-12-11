@@ -1,8 +1,15 @@
 """Fine-tuning: teacher solutions checked against the answer, SFT data, GRPO reward, model card and publishing."""
+import re
+
 import pandas as pd
 
 from common import ANSWER_COL, ID_COL, SKILL_COL, TEXT_COL, as_number, normalize_answer
-from prompts import ANSWER_MARKER, TEMPLATES, build_conversations, extract_answer, extract_expression, parse_output, safe_eval
+from prompts import (ANSWER_MARKER, TEMPLATES, build_conversations, build_messages, extract_answer, extract_expression,
+                     parse_output, pick_examples, safe_eval)
+
+PROBLEM_MARKER = re.compile(r"задача\s*[:：]", re.IGNORECASE)
+PROBLEM_END = re.compile(r"\n\s*\n|відповідь\s*[:：]|розв.язання", re.IGNORECASE)
+STATEMENT_CHARS = (10, 400)   # generated statements outside this length are parsing failures
 
 
 def canonical_solution(output, answer):
@@ -44,6 +51,53 @@ def verify_solutions(df, generations, teacher, max_per_problem=1, parse="answer"
                          ANSWER_COL: problem[ANSWER_COL], "solution": solution, "teacher": teacher})
     columns = [ID_COL, SKILL_COL, TEXT_COL, ANSWER_COL, "solution", "teacher"]
     return pd.DataFrame(rows, columns=columns), pd.DataFrame(stats)
+
+
+def synthetic_requests(pool, counts, n_shots=3):
+    """Prompts for new problems: counts[skill] per skill, each showing n_shots train-part problems of the skill
+    with their answers (a different random choice per prompt). Returns (skills, conversations)."""
+    skills, conversations = [], []
+    for k in range(max(counts.values())):
+        examples = pick_examples(pool, n_shots, seed=k)
+        for skill, n in counts.items():
+            if k < n:
+                skills.append(skill)
+                conversations.append(build_messages("", "new_problem", examples[skill]))
+    return skills, conversations
+
+
+def normalize_statement(text):
+    """Statement key for duplicate checks: lower case, one space, decimal comma as a dot."""
+    return " ".join(text.lower().replace(",", ".").split())
+
+
+def parse_problem(output):
+    """Statement of a generated problem: the text after the last "Задача:" up to a blank line, an answer or a solution;
+    None if its length is outside STATEMENT_CHARS."""
+    text = PROBLEM_MARKER.split(output)[-1]
+    text = " ".join(PROBLEM_END.split(text)[0].replace("*", "").split())
+    return text if STATEMENT_CHARS[0] <= len(text) <= STATEMENT_CHARS[1] else None
+
+
+def new_problems(skills, generations, known_statements):
+    """Generated problems -> table (id, skill, statement, reason): reason is "" for a kept problem, else why it was
+    dropped (not parsed, a copy of a known statement, e.g. of val or test, or of an earlier generated one)."""
+    seen = {normalize_statement(s) for s in known_statements}
+    rows = []
+    for i, (skill, generation) in enumerate(zip(skills, generations)):
+        statement = parse_problem(generation["outputs"][0])
+        key = statement and normalize_statement(statement)
+        reason = "not parsed" if statement is None else "duplicate" if key in seen else ""
+        seen.add(key)
+        rows.append({ID_COL: f"syn{i:05d}", SKILL_COL: skill, TEXT_COL: statement or "", "reason": reason})
+    return pd.DataFrame(rows)
+
+
+def tool_answer(output):
+    """Answer of a tool-mode solution: the evaluated expression after "Вираз:" (canonical, format as in the data:
+    an integer divided by 10 stays a fraction), None if it does not run. No fallback to a stated number."""
+    expression, _ = extract_expression(output)
+    return safe_eval(expression) if expression else None
 
 
 # LoRA on the language model only: Gemma 3 loads with its vision tower, which text problems never use
@@ -155,6 +209,13 @@ def publish_adapter(adapter_dir, repo_id, card):
 
 
 if __name__ == "__main__":
+    assert parse_problem("Ось нова задача.\nЗадача: Обчисли: 315 : 10\n\nВідповідь: 63/2") == "Обчисли: 315 : 10"
+    assert parse_problem("**Задача:** У Олі було 12 яблук. Відповідь: 7") == "У Олі було 12 яблук."
+    assert parse_problem("Задача: 5") is None
+    kept = new_problems(["A", "A", "A"], [{"outputs": [f"Задача: {s}"]} for s in ["Обчисли 2,5 + 1", "обчисли 2.5  + 1", "Обчисли 7 + 8"]],
+                        ["Обчисли 7 + 8"])
+    assert kept["reason"].tolist() == ["", "duplicate", "duplicate"], kept
+    assert tool_answer("Треба поділити.\nВираз: 207 / 10") == "207/10" and tool_answer("Вираз: 2.07 * 10") == "20.7"
     assert canonical_solution("207 : 10 = 20,7\nВідповідь: 20,7", "207/10") == "207 : 10 = 20,7\nВідповідь: 207/10"
     assert canonical_solution("Крок 1.\nВідповідь: **12**.", "12") == "Крок 1.\nВідповідь: 12"
     assert canonical_solution("Отже, 12", "12") is None
