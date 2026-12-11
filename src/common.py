@@ -18,7 +18,7 @@ COLORS = {"gemma": "tab:purple", "mamay": "tab:green", "finetuned": "tab:red", "
 
 JSON_COLS = ["steps", "hints", "typical_errors"]   # stored as JSON strings in train.csv
 
-ON_KAGGLE = os.path.exists("/kaggle/input")
+ON_KAGGLE = "KAGGLE_KERNEL_RUN_TYPE" in os.environ   # set by Kaggle only (Colab images may also have /kaggle)
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK_DIR = "/kaggle/working" if ON_KAGGLE else REPO_ROOT   # locally: images/ and outputs/ of the repo
 STR_COLS = {ID_COL: str, ANSWER_COL: str}   # ids like "749339" and answers like "3.5" stay exact strings
