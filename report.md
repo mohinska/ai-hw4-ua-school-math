@@ -46,7 +46,8 @@ Generation with Hugging Face transformers on Kaggle T4 x2 in float32, batches of
 | Gemma-3-4B | CoT baseline | 84.3% | 0% | - |
 | MamayLM-4B | CoT baseline | 83.3% | 0% | - |
 | Gemma-3-4B | tool use (Python expression) | 88.2% | 2.3% | - |
-| MamayLM-4B | self-consistency, 5 samples | **90.8%** | 0% | - |
+| MamayLM-4B | self-consistency, 5 samples | 90.8% | 0% | - |
+| Gemma-3-4B | CoT + LoRA SFT on Qwen3 solutions | **96.4%** | 0% | - |
 
 ### Baseline
 
@@ -70,8 +71,7 @@ Six strategies on the same 306 problems: zero-shot, CoT, plan-and-solve, few-sho
 | CoT (baseline) | 84.3% | 83.3% | 201 |
 | zero-shot | 27.8% | 71.2% | 9-30 |
 
-- **Tool use fixes arithmetic, not reasoning.** With Gemma writing one Python expression that we execute, the column and decimal skills reach 100% (`D-MUL10` 58% $
-ightarrow$ 100%, `N-SUB-MULTI` +50 points) at a third of the CoT tokens. It fails where the answer is not one formula: `N-DIVTEST` (count the numbers divisible by 2) $-75$ points, `F-MIXED` $-57$.
+- **Tool use fixes arithmetic, not reasoning.** With Gemma writing one Python expression that we execute, the column and decimal skills reach 100% (`D-MUL10` 58% $\rightarrow$ 100%, `N-SUB-MULTI` +50 points) at a third of the CoT tokens. It fails where the answer is not one formula: `N-DIVTEST` (count the numbers divisible by 2) $-75$ points, `F-MIXED` $-57$.
 - **MamayLM does not follow the tool format:** 56% of its outputs have no usable expression; 171 of 172 are multi-line programs with variables and `print`, which our one-expression evaluator does not run.
 - **Self-consistency** fixes 27 (Gemma) / 35 (MamayLM) CoT errors and breaks 11 / 12, at 5x the cost.
 - **MamayLM's decimal-addition failure is prompt-specific:** `D-ADD` is 18% with CoT but 100% with plan-and-solve and zero-shot.
@@ -98,13 +98,19 @@ Code: [05_teacher_data.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/
 
 Teacher data: [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) solved each of the 1,220 train-part problems twice (CoT prompt of the students, temperature 0.7); a solution is kept only if its answer equals the train answer in value, and its last line is rewritten to the canonical answer. The teacher solves 99.3% of the problems (1,212 kept; 4 of the 8 lost problems were cut at the 768-token limit), so the SFT data covers every skill (at least 96% per skill).
 
-<!-- TODO: LoRA setup, compute; comparison with the best prompting result; Hugging Face link with model card. -->
+LoRA SFT ([TRL](https://github.com/huggingface/trl) + [PEFT](https://github.com/huggingface/peft)) of Gemma-3-4B on these 1,212 solutions with the CoT prompt of 02: r 16, alpha 32, attention and MLP projections of the language model, 2 epochs, batch 16, lr 1e-4 cosine, loss on the solution tokens only, float32 on one A100 (Colab), 22 min. Training loss fell from 0.82 to 0.19. Adapter and model card: [ohinska/gemma-3-4b-it-ua-grade5-math-lora](https://huggingface.co/ohinska/gemma-3-4b-it-ua-grade5-math-lora).
+
+- **SFT beats every prompting setup: 96.4% vs 90.8%** for the best one (MamayLM self-consistency, 5x the tokens) and 84.3% for the same prompt without training. Against Gemma CoT it fixes 42 problems and breaks 5; against the best prompting, 21 and 4.
+- The gain is where prompting failed: column and multi-digit arithmetic (`N-SUB-MULTI` +50 points, `N-ADD-MULTI` +42, `N-GCD` +30) and `D-SUB` 83%. A teacher of the same size is enough when its solutions are filtered by the answer.
+- **`D-MUL10` did not move (58%):** the teacher's solutions end with the canonical answer, but the model still writes `20.7` for `207 : 10` and `0.926` for `926 : 1000`; this is the weakest skill and the one where Gemma tool use reaches 100%.
+
+![SFT vs best prompting per skill](images/sft_cot_gemma_per_skill.png)
 
 ### Bonus
 
 Code: [07_grpo.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/07_grpo.ipynb).
 
-<!-- TODO: distillation / GRPO / synthetic data and the measured effect on val accuracy. -->
+Distillation from Qwen3 is the SFT above: Qwen3-4B-Instruct as the teacher, its solutions filtered by the train answer, +12.1 points over the same student prompt (84.3% $\rightarrow$ 96.4%). <!-- TODO: GRPO if run -->
 
 Unsuccessful attempts: vLLM could not run Gemma 3 on Kaggle T4: it refuses float16 for this model, and in float32 its Triton attention kernel needs 80 KB of shared memory for head size 256 while T4 has 64 KB. We generate with transformers instead (slower, but no custom kernels). Few-shot from train failed (Gemma 9.2%, MamayLM 33.0%): the examples were written as `Задача: ... Відповідь: ...` and the real problem came last in the same form, so the models wrote and solved a new problem of their own instead (e.g. "Скільки сантиметрів у 3 метрах?" for a problem about hours); examples as separate chat turns should fix it. <!-- TODO: more -->
 
@@ -112,7 +118,7 @@ Unsuccessful attempts: vLLM could not run Gemma 3 on Kaggle T4: it refuses float
 
 <!-- TODO: final model, selected submissions with val / public / private scores. -->
 
-Run: notebooks `02`-`08` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data via [download_data.sh](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/download_data.sh). Seed 42.
+Run: notebooks `02`-`08` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `06` and `08` also run on Colab (A100, `HF_TOKEN` and `KAGGLE_API_TOKEN` in Colab Secrets): Setup downloads the data and the earlier outputs with the Kaggle API. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data into `data/` with `kaggle competitions download -c ukrainian-school-math-slm-hw4-ucu-ai-2026`. Seed 42.
 
 ```
 notebooks/
@@ -121,7 +127,7 @@ notebooks/
   03_prompting.ipynb       prompting strategies, both models (Kaggle GPU)
   04_error_analysis.ipynb  per-skill accuracy, typical errors (Kaggle CPU)
   05_teacher_data.ipynb    Qwen3 solutions for the train part, checked against the answer (Kaggle GPU)
-  06_sft_lora.ipynb        LoRA SFT vs best prompting (Kaggle GPU)
+  06_sft_lora.ipynb        LoRA SFT vs best prompting (Kaggle GPU or Colab A100)
   07_grpo.ipynb            GRPO on verifiable answers (Kaggle GPU)
   08_submission.ipynb      final model on test, submission checks (Kaggle GPU)
 src/
@@ -148,4 +154,7 @@ AI usage: AI (Claude) helped write and debug code; it did not generate, label or
 [Program-aided LM](https://arxiv.org/abs/2211.10435),
 [Self-consistency](https://arxiv.org/abs/2203.11171),
 [Qwen3](https://arxiv.org/abs/2505.09388),
-[Rejection-sampling fine-tuning](https://arxiv.org/abs/2308.01825)
+[Rejection-sampling fine-tuning](https://arxiv.org/abs/2308.01825),
+[LoRA](https://arxiv.org/abs/2106.09685),
+[TRL](https://github.com/huggingface/trl),
+[PEFT](https://github.com/huggingface/peft)
