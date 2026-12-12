@@ -22,7 +22,7 @@ GGUF_DIR = "/tmp/gguf"            # outside /kaggle/working: exports are large a
 QUANT = "q8_0"                    # ~8.5 bits per weight, near-lossless; lower quants lose accuracy
 PARALLEL = 16                     # requests decoded together (server slots)
 CTX_PER_SLOT = 2048               # prompt (<500 tokens) + up to 1024 generated tokens
-PORT = 8080
+PORT = 18080                       # not 8080: Colab serves its own UI there
 URL = f"http://127.0.0.1:{PORT}"
 TOKENIZER_FILES = ["tokenizer*", "special_tokens_map.json", "added_tokens.json", "chat_template*"]
 
