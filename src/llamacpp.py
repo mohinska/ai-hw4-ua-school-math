@@ -41,9 +41,15 @@ def build():
     if os.path.exists(SERVER):
         return
     major, minor = torch.cuda.get_device_capability(0)
-    run(["git", "clone", "-q", "--depth", "1", "--branch", LLAMA_TAG, "https://github.com/ggml-org/llama.cpp", LLAMA_DIR])
+    if not os.path.exists(LLAMA_DIR):
+        run(["git", "clone", "-q", "--depth", "1", "--branch", LLAMA_TAG,
+             "https://github.com/ggml-org/llama.cpp", LLAMA_DIR])
+    elif not os.path.isdir(f"{LLAMA_DIR}/.git"):
+        raise RuntimeError(f"{LLAMA_DIR} exists but is not a llama.cpp checkout")
     env = {**os.environ, "CUDACXX": "/usr/local/cuda/bin/nvcc"}
-    run(["cmake", "-B", "build", "-DGGML_CUDA=ON", f"-DCMAKE_CUDA_ARCHITECTURES={major}{minor}", "-DLLAMA_CURL=OFF"],
+    # Avoid a direct CUDA driver link, which managed GPU runtimes may not expose to CMake.
+    run(["cmake", "-B", "build", "-DGGML_CUDA=ON", "-DGGML_CUDA_NO_VMM=ON",
+         f"-DCMAKE_CUDA_ARCHITECTURES={major}{minor}", "-DLLAMA_CURL=OFF"],
         cwd=LLAMA_DIR, env=env)
     run(["cmake", "--build", "build", "--target", "llama-server", "-j", str(os.cpu_count())], cwd=LLAMA_DIR, env=env)
     print(f"llama-server built (llama.cpp {LLAMA_TAG})")
