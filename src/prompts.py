@@ -1,14 +1,19 @@
-"""Prompt templates, few-shot selection, answer extraction, execution of model-written expressions, predictions table."""
+"""Prompt templates, few-shot selection, answer extraction, execution of model-written expressions and programs, predictions table."""
 import ast
 import math
+import os
 import re
+import subprocess
+import sys
 from collections import Counter
 from decimal import Decimal
 from fractions import Fraction
+from functools import lru_cache
 
 import pandas as pd
 
 from common import ANSWER_COL, ID_COL, SEED, SKILL_COL, TEXT_COL, normalize_answer
+from sandbox import integer_args, round_half_up
 
 ANSWER_LINE = "В останньому рядку напиши лише відповідь у форматі:\nВідповідь: <число>"
 TEMPLATES = {
@@ -31,7 +36,15 @@ TEMPLATES = {
              "+ - * / ** та дужки, // (неповна частка), % (остача), gcd(a, b), lcm(a, b), "
              "round(x, n) (n = -2 означає до сотень). Десяткові дроби пиши з крапкою.\n"
              "В останньому рядку напиши лише вираз у форматі:\nВираз: <вираз>\n\nЗадача: {statement}"),
-    # synthetic data (09): the teacher writes a new problem of the type of the train-part examples (no statement)
+    # tool use with a program (09): the model writes Python that stores the result in `answer`; sandbox.py runs it.
+    # An expression cannot count (N-DIVTEST) or take a root (G-AREA): a program can
+    "program": ("Розв'яжи задачу з математики для 5 класу. Обчислення виконає Python, тому сам не рахуй.\n"
+                "Коротко поясни, що треба знайти, і напиши програму Python в одному блоці ```python, яка записує "
+                "результат у змінну answer. Можна: + - * / ** // % (остача), цикли, sum, len, range, gcd(a, b), "
+                "lcm(a, b), isqrt(n) (квадратний корінь з повного квадрата), round(x, n) (шкільне округлення: "
+                "n = -1 до десятків, -2 до сотень, -3 до тисяч), import math. Десяткові дроби пиши з крапкою.\n\n"
+                "Задача: {statement}"),
+    # synthetic data (08): the teacher writes a new problem of the type of the train-part examples (no statement)
     "new_problem": ("Ось задачі з математики для 5 класу одного типу з правильними відповідями:\n\n{examples}\n\n"
                     "Склади одну нову задачу цього самого типу: та сама дія і той самий вигляд відповіді, але інші "
                     "числа (для текстової задачі інший сюжет). Не розв'язуй її. Напиши лише умову у форматі:\n"
@@ -47,6 +60,7 @@ STRATEGIES = {
     "plan_solve": {"template": "plan_solve", "parse": "answer", "sampling": GREEDY},
     "few_shot": {"template": "few_shot", "parse": "answer", "sampling": GREEDY},
     "tool": {"template": "tool", "parse": "tool", "sampling": {"temperature": 0.0, "max_tokens": 512}},
+    "program": {"template": "program", "parse": "program", "sampling": {"temperature": 0.0, "max_tokens": 512}},
     "self_consistency": {"template": "cot", "parse": "answer", "sampling": {"temperature": 0.7, "max_tokens": 1024, "n": 5}},
 }
 
@@ -111,22 +125,6 @@ def extract_expression(output):
     return (line or None), bool(markers)
 
 
-def round_half_up(x, n=0):
-    """School rounding to n decimal places (n < 0: tens, hundreds, ...); halves go up, unlike Python's round."""
-    step = Fraction(10) ** -int(n)
-    sign = -1 if x < 0 else 1
-    return sign * math.floor(abs(Fraction(x)) / step + Fraction(1, 2)) * step
-
-
-def integer_args(func):
-    """Wrap an integer-only function (gcd, lcm) so it takes Fractions that are whole numbers."""
-    def wrapped(*args):
-        if any(Fraction(a).denominator != 1 for a in args):
-            raise ValueError("integer arguments expected")
-        return func(*(int(a) for a in args))
-    return wrapped
-
-
 FUNCTIONS = {"gcd": integer_args(math.gcd), "lcm": integer_args(math.lcm), "round": round_half_up,
              "abs": abs, "min": min, "max": max}
 BINARY_OPS = {ast.Add: lambda a, b: a + b, ast.Sub: lambda a, b: a - b, ast.Mult: lambda a, b: a * b,
@@ -167,12 +165,41 @@ def safe_eval(expression):
         value = evaluate(ast.parse(source, mode="eval"), source, state)
     except (SyntaxError, ValueError, TypeError, ZeroDivisionError, OverflowError, RecursionError):
         return None
+    return format_value(value, state["decimal"])
+
+
+def format_value(value, decimal):
+    """Canonical answer string of an exact value: a decimal only if the solution used decimal numbers and the
+    value is a finite decimal, else an integer or a/b. None if the value has too many digits."""
     if len(str(abs(value.numerator))) > MAX_DIGITS:
         return None
     finite_decimal = all(p in (2, 5) for p in prime_factors(value.denominator))
-    if state["decimal"] and finite_decimal:
+    if decimal and finite_decimal:
         return normalize_answer(str(Decimal(value.numerator) / Decimal(value.denominator)))
     return normalize_answer(value)
+
+
+SANDBOX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sandbox.py")
+RUN_TIMEOUT = 5           # seconds per program
+
+
+def extract_program(output):
+    """The model's program: the last ```python block of the output, or None."""
+    blocks = CODE_BLOCK.findall(output)
+    return blocks[-1].strip() if blocks else None
+
+
+@lru_cache(maxsize=None)
+def run_program(code):
+    """Canonical answer of a model-written program (run by sandbox.py in its own process), None if it fails or times out.
+    Format follows the data as in safe_eval: a decimal answer only if the program has a decimal number."""
+    try:
+        done = subprocess.run([sys.executable, "-I", SANDBOX], input=code, capture_output=True, text=True, timeout=RUN_TIMEOUT)
+        if done.returncode:
+            return None
+        return format_value(Fraction(done.stdout.strip().splitlines()[-1]), bool(re.search(r"\d\.\d", code)))
+    except (subprocess.TimeoutExpired, IndexError, ValueError, ZeroDivisionError):
+        return None
 
 
 def prime_factors(n):
@@ -188,8 +215,12 @@ def prime_factors(n):
 
 def parse_output(output, parse="answer"):
     """One output -> extracted text, whether its marker was found, canonical prediction ("" if none).
+    parse="program": run the Python block (answer variable); no fallback.
     parse="tool": execute the expression; if it fails, use a number the model stated after "Відповідь:"
     (not the last number: that is usually an operand of the broken expression)."""
+    if parse == "program":
+        code = extract_program(output)
+        return code or "", code is not None, (run_program(code) if code else None) or ""
     if parse == "tool":
         expression, has_marker = extract_expression(output)
         pred = safe_eval(expression) if expression else None
@@ -257,5 +288,18 @@ if __name__ == "__main__":
         assert extract_expression(output) == expected, (output, extract_expression(output), expected)
     assert parse_output("Вираз: 2 +", "tool")[2] == ""          # broken expression, no number either
     assert parse_output("Вираз: x\nВідповідь: 5", "tool")[2] == "5"   # fallback to the stated number
+    program_cases = {"```python\nanswer = 207 / 10\n```": "207/10", "```python\nanswer = 2.07 * 10\n```": "20.7",
+                     "```python\nanswer = sum(x % 3 == 0 for x in [250, 453, 603])\n```": "2",
+                     "```python\nanswer = 144 ** 0.5\n```": "12", "```python\nanswer = isqrt(529)\n```": "23",
+                     "```python\nimport math\nanswer = math.sqrt(2025)\n```": "45",
+                     "```python\nanswer = round(906647, -3)\n```": "907000", "```python\nanswer = round(599650, -2)\n```": "599700",
+                     "```python\nfrom math import gcd\nanswer = gcd(12, 18)\n```": "6",
+                     "```python\ncount = 0\nfor n in range(1, 10):\n    if n % 2 == 0:\n        count += 1\nanswer = count\n```": "4",
+                     "```python\nimport os\nanswer = 1\n```": None, "```python\nanswer = 1 / 0\n```": None,
+                     "```python\nanswer = 'abc'\n```": None, "```python\nwhile True:\n    pass\n```": None,
+                     "```python\nanswer = [0] * 10 ** 12\n```": None, "```python\nx = 5\n```": None}
+    for output, expected in program_cases.items():
+        assert parse_output(output, "program")[2] == (expected or ""), (output, parse_output(output, "program"), expected)
+    assert parse_output("без коду", "program") == ("", False, "")
     assert majority_vote(["7", "", "5", "7"]) == "7" and majority_vote(["5", "7"]) == "5" and majority_vote(["", ""]) == ""
     print("prompts.py self-check passed")

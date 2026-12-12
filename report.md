@@ -118,7 +118,7 @@ Unsuccessful attempts: vLLM could not run Gemma 3 on Kaggle T4: it refuses float
 
 <!-- TODO: final model, selected submissions with val / public / private scores. -->
 
-Run: notebooks `02`-`08` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `06` and `08` also run on Colab (A100, `HF_TOKEN` and `KAGGLE_API_TOKEN` in Colab Secrets): Setup downloads the data and the earlier outputs with the Kaggle API. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data into `data/` with `kaggle competitions download -c ukrainian-school-math-slm-hw4-ucu-ai-2026`. Seed 42.
+Run: notebooks `02`-`09` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `06` and `09` also run on Colab (A100, `HF_TOKEN` and `KAGGLE_API_TOKEN` in Colab Secrets): Setup downloads the data and the earlier outputs with the Kaggle API. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data into `data/` with `kaggle competitions download -c ukrainian-school-math-slm-hw4-ucu-ai-2026`. Seed 42.
 
 ```
 notebooks/
@@ -129,13 +129,14 @@ notebooks/
   05_teacher_data.ipynb    Qwen3 solutions for the train part, checked against the answer (Kaggle GPU)
   06_sft_lora.ipynb        LoRA SFT vs best prompting (Kaggle GPU or Colab A100)
   07_grpo.ipynb            GRPO on verifiable answers (Kaggle GPU)
-  08_submission.ipynb      final model on test, submission checks (Kaggle GPU)
-  09_synthetic_sft.ipynb   synthetic problems from Qwen3, SFT v2 vs SFT v1 (Kaggle GPU)
-  10_sft_tool.ipynb        SFT on verified teacher programs (tool use) (Colab A100)
+  08_synthetic_sft.ipynb   synthetic problems from Qwen3, SFT v2 vs SFT v1 (Kaggle GPU)
+  09_sft_program.ipynb     SFT on verified teacher Python programs, greedy and vote, final submission (Kaggle GPU)
 src/
   common.py                data loading, fixed val split, answer normalization, submission checks
   llm.py                   model loading and batched generation (transformers)
   prompts.py               prompt templates, answer extraction, executing model-written code
+  sandbox.py               runs one model-written Python program in its own process
+  llamacpp.py              llama.cpp inference (GGUF q8_0, llama-server)
   train.py                 fine-tuning data and training helpers
 ```
 

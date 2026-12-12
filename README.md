@@ -36,9 +36,8 @@ All comparisons use one fixed validation split from `train.csv`, stratified by s
 | 5. Teacher data | Qwen3 solutions for train problems, kept only if the final answer matches | [`05_teacher_data`](notebooks/05_teacher_data.ipynb) |
 | 6. Fine-tuning | LoRA SFT (TRL + PEFT, float32) on verified teacher solutions vs the best prompting result; adapter and model card on Hugging Face | [`06_sft_lora`](notebooks/06_sft_lora.ipynb) |
 | 7. GRPO (bonus) | reinforcement learning on the model's own attempts: reward 1 if the answer exactly matches the train answer, LoRA (TRL `GRPOTrainer`), compared with the base model on the fixed validation split using the same llama.cpp q8_0 inference | [`07_grpo`](notebooks/07_grpo.ipynb) |
-| 8. Submission | the setup chosen on val (model, strategy, optional adapter): val check, test predictions, answer normalization, format checks | [`08_submission`](notebooks/08_submission.ipynb) |
-| 9. Synthetic data (bonus) | Qwen3 writes new problems from train-part examples; answer from its executed expression, kept if its CoT solution agrees; SFT v2 (teacher + synthetic) vs SFT v1 on val | [`09_synthetic_sft`](notebooks/09_synthetic_sft.ipynb) |
-| 10. SFT on programs | Qwen3 writes tool-use solutions (one Python expression) for the train part, kept if the executed expression equals the answer; LoRA SFT with the tool prompt vs base tool use and SFT v1 | [`10_sft_tool`](notebooks/10_sft_tool.ipynb) |
+| 8. Synthetic data (bonus) | Qwen3 writes new problems from train-part examples; answer from its executed expression, kept if its CoT solution agrees; SFT v2 (teacher + synthetic) vs SFT v1 on val | [`08_synthetic_sft`](notebooks/08_synthetic_sft.ipynb) |
+| 9. SFT on Python programs | the teacher writes a Python program (`answer = ...`) per train-part problem, run by `src/sandbox.py`, kept if it equals the answer; LoRA SFT; greedy and a 5-sample vote on val and test (counting and roots, which one expression cannot do) | [`09_sft_program`](notebooks/09_sft_program.ipynb) |
 
 ## Repository
 
@@ -47,6 +46,7 @@ notebooks/        one notebook per step above (run on Kaggle, in numeric order)
 src/common.py     data loading, fixed validation split, answer normalization, submission checks
 src/llm.py        model loading and batched generation (transformers)
 src/prompts.py    prompt templates, few-shot selection, answer extraction, executing model-written code
+src/sandbox.py   runs one model-written Python program in its own process (exact numbers, limits)
 src/train.py      fine-tuning data and training helpers
 images/           figures used in the report
 report.md         the report; index.html renders it as a site

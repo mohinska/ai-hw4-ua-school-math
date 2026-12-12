@@ -25,10 +25,9 @@ def canonical_solution(output, answer):
 def is_verified(output, answer, parse="answer"):
     """parse="answer": the output ends with "Відповідь:" and its number has the same value as the reference answer
     (the format may differ: 20.7 for 207/10 is accepted and rewritten by canonical_solution).
-    parse="tool": the expression after "Вираз:" evaluates exactly to the answer (no fallback to a stated number)."""
-    if parse == "tool":
-        expression, _ = extract_expression(output)
-        return expression is not None and safe_eval(expression) == answer
+    parse="program": the program runs and its `answer` equals the reference answer exactly (value and format)."""
+    if parse == "program":
+        return parse_output(output, "program")[2] == answer
     stated, has_marker = extract_answer(output)
     if not has_marker or stated is None:
         return False
@@ -38,7 +37,7 @@ def is_verified(output, answer, parse="answer"):
 
 def verify_solutions(df, generations, teacher, max_per_problem=1, parse="answer"):
     """Teacher solutions that reach the reference answer, at most max_per_problem per problem
-    (CoT: final line in canonical form; tool: as written, the expression already gives the answer).
+    (CoT: final line in canonical form; program: as written, its executed result already equals the answer).
     Returns (solutions table, per-problem table with the number of samples and of verified ones)."""
     rows, stats = [], []
     for (_, problem), generation in zip(df.iterrows(), generations):
@@ -225,8 +224,6 @@ if __name__ == "__main__":
     gens = [{"outputs": ["Відповідь: 5", "Відповідь: 5", "Відповідь: 6"]}, {"outputs": ["Відповідь: 8"]}]
     solutions, stats = verify_solutions(problems, gens, "teacher", max_per_problem=2)
     assert list(solutions[ID_COL]) == ["a"] and list(stats["verified"]) == [2, 0]   # duplicate output kept once
-    assert is_verified("Ділимо.\nВираз: 207 / 10", "207/10", "tool") and not is_verified("Вираз: 207 / 10", "20.7", "tool")
-    assert not is_verified("Відповідь: 207/10", "207/10", "tool")   # a tool solution must have a working expression
     reward = exact_match_reward()
     completions = [[{"role": "assistant", "content": "Відповідь: 20,7"}], [{"role": "assistant", "content": "Відповідь: 207/10"}]]
     assert reward(completions, ["207/10", "207/10"]) == [0.0, 1.0]   # exact match, as the metric: 20.7 != 207/10
