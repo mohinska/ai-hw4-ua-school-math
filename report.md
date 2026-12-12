@@ -127,7 +127,10 @@ The final model writes a short explanation and a Python program that stores the 
 Code: [05_teacher_data.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/05_teacher_data.ipynb), [06_sft_lora.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/06_sft_lora.ipynb), [07_grpo.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/07_grpo.ipynb), [08_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/08_sft_program.ipynb).
 
 - **Distillation from Qwen3.** Qwen3-4B-Instruct is the teacher; its solutions (05) and programs (08) are kept only if they give the train answer. SFT on them gives +12.1 points over the same student prompt (84.3% $\rightarrow$ 96.4%, 06).
-- **GRPO.** TBD (07: reward 1 for an exact match with the train answer, LoRA, compared with the base model on val). <!-- TODO: fill after 07 -->
+- **GRPO.** LoRA on Gemma-3-4B with a reward of 1 for an exact match with the train answer (100 steps, 400 train problems, 4 samples each; [07](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/07_grpo.ipynb)). It did not help: val 83.0% for the base model and 83.3% after GRPO (25 problems fixed, 24 broken), and the training reward stayed flat at about 85%. It took 154 min on Kaggle T4 x2, so GRPO is not in the final model.
+
+![GRPO training reward](images/grpo_cot_gemma_reward.png)
+
 - **Synthetic data.** Qwen3 writes 3 new problems per train-part problem; they are kept by agreement of programs and an independent CoT solution (08). Measured effect on val: the same recipe on the teacher programs only vs teacher + synthetic, TBD points (greedy) / TBD points (vote). <!-- TODO: fill from 09, section "Effect of the synthetic data" -->
 
 ### Unsuccessful attempts

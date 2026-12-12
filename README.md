@@ -43,7 +43,7 @@ All comparisons use one fixed validation split from `train.csv`, stratified by s
 | Bonus | Where | Status |
 |---|---|---|
 | Distillation from Qwen3 | [`05_teacher_data`](notebooks/05_teacher_data.ipynb) (Qwen3 solutions checked against the answer), [`06_sft_lora`](notebooks/06_sft_lora.ipynb) (SFT of Gemma on them); the same teacher writes the programs in [`08_sft_program`](notebooks/08_sft_program.ipynb) | done, described in the report |
-| GRPO on verifiable answers | [`07_grpo`](notebooks/07_grpo.ipynb) | to be run |
+| GRPO on verifiable answers | [`07_grpo`](notebooks/07_grpo.ipynb) | done: no gain on val (83.0% base, 83.3% GRPO), described in the report |
 | Synthetic data with a measured validation effect | the last stage of [`08_sft_program`](notebooks/08_sft_program.ipynb): Qwen3 writes new problems, kept by agreement of programs and an independent CoT; the section "Effect of the synthetic data" trains the same recipe on the teacher programs only and compares both on val | to be run |
 
 ## Repository
