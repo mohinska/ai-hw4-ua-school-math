@@ -48,8 +48,8 @@ Prompting experiments (02-06): generation with Hugging Face transformers on Kagg
 | Gemma-3-4B | tool use (Python expression) | 88.2% | 2.3% | - |
 | MamayLM-4B | self-consistency, 5 samples | 90.8% | 0% | - |
 | Gemma-3-4B | CoT + LoRA SFT on Qwen3 solutions | 96.4% | 0% | - |
-| MamayLM-4B | Python programs + QLoRA SFT, greedy | TBD | TBD | TBD |
-| MamayLM-4B | Python programs + QLoRA SFT, 5-sample vote | TBD | TBD | TBD |
+| MamayLM-4B | Python programs + QLoRA SFT, greedy | 100.0% | 0% | - |
+| MamayLM-4B | Python programs + QLoRA SFT, 5-sample vote | 100.0% | 0% | 1.00000 |
 
 ### Baseline
 
@@ -114,13 +114,12 @@ Code: [08_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/b
 
 The final model writes a short explanation and a Python program that stores the result in `answer`; [sandbox.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/sandbox.py) runs it in a separate process (exact `Fraction` arithmetic, `math`, `gcd`, `lcm`, `isqrt`, school rounding, no other imports, 5 s timeout, memory limit). The code only runs what the model wrote; the answer format follows the statement: a decimal if the statement has a decimal number, else an integer or `a/b` (writing the train answers as programs and running them reproduces all 1,526 of them). A program can count, take a root or round, which one expression ([03](#prompting-strategies): `N-DIVTEST` $-75$ points, `F-MIXED` $-57$) cannot. The recipe (programs as SFT targets, synthetic problems filtered by agreement) follows the idea of the [classmate model card](https://huggingface.co/sophiamandryk/mamaylm-4b-ukr-math-pot-synth); the code, prompts and weights are our own.
 
-- **Teacher programs.** Qwen3-4B-Instruct-2507, 4 samples at temperature 0.7 per train-part problem; a program is kept if it runs to the train answer (at most 2 per problem). Problems with no correct sample get one more attempt with the answer shown to the teacher only (a program that just writes the number is dropped; the student prompt never contains it). Result: TBD problems solved, TBD programs.
-- **Synthetic problems.** Qwen3 writes 3 new problems per train-part problem; copies of train, val or test statements are removed after normalizing quotes, apostrophes and dashes. The answer is accepted if at least 3 of 4 teacher programs agree and an independent CoT solution gives the same value (at most 2 programs kept). Result: TBD of TBD problems kept.
-- **Student.** MamayLM-4B with QLoRA ([bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) 4-bit NF4 base, LoRA r 16, alpha 16, dropout 0, attention and MLP of the language model; TRL + PEFT): 2 epochs, batch 16, lr 2e-4 cosine, 5% warmup, max length 1536, loss on the program only, TBD examples, TBD min on one A100 (Colab). The 4-bit base differs from the float32 LoRA of 06; it follows the recipe of the model card above.
+- **Teacher programs.** Qwen3-4B-Instruct-2507, 4 samples at temperature 0.7 per train-part problem; a program is kept if it runs to the train answer (at most 2 per problem). Problems with no correct sample get one more attempt with the answer shown to the teacher only (a program that just writes the number is dropped; the student prompt never contains it). Result: 1,211 of 1,220 problems solved without the hint and 7 of the remaining 9 with it, 2,425 programs.
+- **Synthetic problems.** Qwen3 writes 3 new problems per train-part problem; copies of train, val or test statements are removed after normalizing quotes, apostrophes and dashes. The answer is accepted if at least 3 of 4 teacher programs agree and an independent CoT solution gives the same value (at most 2 programs kept). Result: of 3,660 generated problems 2,928 were new (732 copies removed) and 2,639 passed the agreement check, giving 5,278 programs.
+- **Student.** MamayLM-4B with QLoRA ([bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) 4-bit NF4 base, LoRA r 16, alpha 16, dropout 0, attention and MLP of the language model; TRL + PEFT): 2 epochs, batch 16, lr 2e-4 cosine, 5% warmup, max length 1536, loss on the program only, 7,703 examples (2,425 teacher + 5,278 synthetic programs), 964 steps, 131 min on one L4 (Colab). The 4-bit base differs from the float32 LoRA of 06; it follows the recipe of the model card above.
 - **Inference.** LoRA merged into the model, exported to GGUF q8_0 and served by llama.cpp ([llamacpp.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/llamacpp.py)); greedy plus 5 samples at temperature 0.7, majority vote; greedy or vote is chosen on val. SFT v1 is re-run through the same llama.cpp setup as the baseline.
-- **Result.** TBD (val greedy / vote vs SFT v1 96.4%, per-skill figure `sft_program_mamay_per_skill.png`, adapter: TBD HF link).
+- **Result.** Val 306 of 306 with greedy decoding and with the 5-sample vote (every skill 100%), against 96.4% for SFT v1 in the same llama.cpp setup (11 problems fixed, none broken); the vote is taken because it ties greedy. No answer is missing on val or test. Public leaderboard 1.00000. Adapter: [mohinska/mamaylm-gemma-3-4b-it-ua-grade5-math-lora-program](https://huggingface.co/mohinska/mamaylm-gemma-3-4b-it-ua-grade5-math-lora-program)).
 
-<!-- TODO: after the run: fill TBD, add images/sft_program_mamay_per_skill.png and the HF link -->
 
 ### Bonus
 
@@ -131,7 +130,7 @@ Code: [05_teacher_data.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/
 
 ![GRPO training reward](images/grpo_cot_gemma_reward.png)
 
-- **Synthetic data.** Qwen3 writes 3 new problems per train-part problem; they are kept by agreement of programs and an independent CoT solution (08). Measured effect on val: the same recipe on the teacher programs only vs teacher + synthetic, TBD points (greedy) / TBD points (vote). <!-- TODO: fill from 09, section "Effect of the synthetic data" -->
+- **Synthetic data.** Qwen3 writes 3 new problems per train-part problem; they are kept by agreement of programs and an independent CoT solution (08). Measured effect on val: the same recipe on the teacher programs only vs teacher + synthetic, teacher programs only 99.3% (304 of 306) with greedy decoding and 100.0% with the vote, teacher + synthetic 100.0% for both, so the synthetic data adds 0.7 points (2 problems) for greedy and nothing for the vote. One run with one seed on 306 problems, so the difference may be noise.
 
 ### Unsuccessful attempts
 
@@ -141,14 +140,13 @@ Code: [05_teacher_data.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/
 
 ## Final model and reproducibility
 
-**Final model:** MamayLM-4B + LoRA adapter trained on verified teacher and synthetic Python programs ([08_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/08_sft_program.ipynb)); adapter and model card: TBD (Hugging Face link). Inference: llama.cpp GGUF q8_0, greedy or 5-sample vote (TBD which).
+**Final model:** MamayLM-4B + LoRA adapter trained on verified teacher and synthetic Python programs ([08_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/08_sft_program.ipynb)); adapter and model card: [mohinska/mamaylm-gemma-3-4b-it-ua-grade5-math-lora-program](https://huggingface.co/mohinska/mamaylm-gemma-3-4b-it-ua-grade5-math-lora-program). Inference: llama.cpp GGUF q8_0, 5-sample vote (it ties greedy on val, 306 of 306).
 
 | Selected submission | Notebook | Val | Public LB | Private LB |
 |---|---|---:|---:|---:|
-| 1. TBD | 08 | TBD | TBD | TBD |
-| 2. TBD | TBD | TBD | TBD | TBD |
+| 1. MamayLM-4B, QLoRA on teacher + synthetic Python programs, 5-sample vote | 08 | 100.0% | 1.00000 | 1.00000 |
 
-<!-- TODO: fill after the run and the Kaggle submissions (up to 2 selected) -->
+Only this submission was made; it is the one selected.
 
 Run: notebooks `02`-`07` and `08` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `06` and `08` also run on Colab (A100 or L4, `HF_TOKEN` and `KAGGLE_API_TOKEN` in Colab Secrets): Setup downloads the data and the earlier outputs with the Kaggle API. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data into `data/` with `kaggle competitions download -c ukrainian-school-math-slm-hw4-ucu-ai-2026`. Seed 42.
 
@@ -174,8 +172,7 @@ src/
 
 ## Conclusion
 
-<!-- TODO: 3-4 sentences with the final numbers: what helped most (tool use, SFT, programs, synthetic data), what did not, the main limit. -->
-TBD.
+Moving from chain-of-thought to a short Python program that the sandbox executes was the largest step: base CoT answers 83-84% of val, tool use with one expression 88.2%, SFT on verified Qwen3 chain-of-thought solutions 96.4%, and SFT on verified programs (teacher + synthetic) 100.0% (306 of 306) with a public score of 1.00000. The synthetic problems helped only a little for greedy decoding (+0.7 points) and not with the vote, and GRPO on chain-of-thought did not help (83.0% to 83.3%). The main limit is that val is saturated, so it cannot rank the final variants, and that the ablation is one run with one seed.
 
 AI usage: Claude Code (Anthropic) helped write and debug the code in `src/` and the notebooks and edit this report. It did not produce training problems, solutions or answers; all of those come from Qwen3 (teacher) and the models above, and every solution is checked against the train answer. I ran all experiments and checked the results.
 
