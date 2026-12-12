@@ -42,11 +42,12 @@ All comparisons use one fixed validation split from `train.csv`, stratified by s
 ## Repository
 
 ```
-notebooks/        one notebook per step above (run on Kaggle, in numeric order)
+notebooks/        one notebook per step above (Kaggle GPU in numeric order; 06 and 09 also on Colab)
 src/common.py     data loading, fixed validation split, answer normalization, submission checks
 src/llm.py        model loading and batched generation (transformers)
 src/prompts.py    prompt templates, few-shot selection, answer extraction, executing model-written code
-src/sandbox.py   runs one model-written Python program in its own process (exact numbers, limits)
+src/sandbox.py     runs one model-written Python program in its own process (exact numbers, limits)
+src/llamacpp.py   llama.cpp inference (GGUF q8_0, llama-server)
 src/train.py      fine-tuning data and training helpers
 images/           figures used in the report
 report.md         the report; index.html renders it as a site

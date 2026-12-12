@@ -37,7 +37,7 @@ One fixed split for every comparison: 20% of train (306 problems), stratified by
 
 ### Protocol
 
-Generation with Hugging Face transformers on Kaggle T4 x2 in float32, batches of 16 (Gemma 3 overflows in float16 and T4 has no bfloat16; vLLM's float32 attention kernel needs more shared memory than T4 has), greedy decoding unless a strategy needs sampling ([llm.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/llm.py)). The answer is the first number after the last `Відповідь:` in the output, else the last number ([extract_answer](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/prompts.py)); [normalize_answer](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/common.py) only rewrites its format (comma to dot, no spaces or trailing zeros, fractions in lowest terms). Each experiment changes one thing against the baseline on the same split.
+Prompting experiments (02-06): generation with Hugging Face transformers on Kaggle T4 x2 in float32, batches of 16 (Gemma 3 overflows in float16 and T4 has no bfloat16; vLLM's float32 attention kernel needs more shared memory than T4 has), greedy decoding unless a strategy needs sampling ([llm.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/llm.py)). The answer is the first number after the last `Відповідь:` in the output, else the last number ([extract_answer](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/prompts.py)); [normalize_answer](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/common.py) only rewrites its format (comma to dot, no spaces or trailing zeros, fractions in lowest terms). Each experiment changes one thing against the baseline on the same split.
 
 ## Results
 
@@ -47,7 +47,9 @@ Generation with Hugging Face transformers on Kaggle T4 x2 in float32, batches of
 | MamayLM-4B | CoT baseline | 83.3% | 0% | - |
 | Gemma-3-4B | tool use (Python expression) | 88.2% | 2.3% | - |
 | MamayLM-4B | self-consistency, 5 samples | 90.8% | 0% | - |
-| Gemma-3-4B | CoT + LoRA SFT on Qwen3 solutions | **96.4%** | 0% | - |
+| Gemma-3-4B | CoT + LoRA SFT on Qwen3 solutions | 96.4% | 0% | - |
+| MamayLM-4B | Python programs + QLoRA SFT, greedy | TBD | TBD | TBD |
+| MamayLM-4B | Python programs + QLoRA SFT, 5-sample vote | TBD | TBD | TBD |
 
 ### Baseline
 
@@ -106,9 +108,23 @@ LoRA SFT ([TRL](https://github.com/huggingface/trl) + [PEFT](https://github.com/
 
 ![SFT vs best prompting per skill](images/sft_cot_gemma_per_skill.png)
 
+### Fine-tuning on Python programs
+
+Code: [09_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/09_sft_program.ipynb).
+
+The final model writes a short explanation and a Python program that stores the result in `answer`; [sandbox.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/sandbox.py) runs it in a separate process (exact `Fraction` arithmetic, `math`, `gcd`, `lcm`, `isqrt`, school rounding, no other imports, 5 s timeout, memory limit). The code only runs what the model wrote; the answer format follows the statement: a decimal if the statement has a decimal number, else an integer or `a/b` (writing the train answers as programs and running them reproduces all 1,526 of them). A program can count, take a root or round, which one expression ([03](#prompting-strategies): `N-DIVTEST` $-75$ points, `F-MIXED` $-57$) cannot. The recipe (programs as SFT targets, synthetic problems filtered by agreement) follows the idea of the [classmate model card](https://huggingface.co/sophiamandryk/mamaylm-4b-ukr-math-pot-synth); the code, prompts and weights are our own.
+
+- **Teacher programs.** Qwen3-4B-Instruct-2507, 4 samples at temperature 0.7 per train-part problem; a program is kept if it runs to the train answer (at most 2 per problem). Problems with no correct sample get one more attempt with the answer shown to the teacher only (a program that just writes the number is dropped; the student prompt never contains it). Result: TBD problems solved, TBD programs.
+- **Synthetic problems.** Qwen3 writes 3 new problems per train-part problem; copies of train, val or test statements are removed after normalizing quotes, apostrophes and dashes. The answer is accepted if at least 3 of 4 teacher programs agree and an independent CoT solution gives the same value (at most 2 programs kept). Result: TBD of TBD problems kept.
+- **Student.** MamayLM-4B with QLoRA ([bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes) 4-bit NF4 base, LoRA r 16, alpha 16, dropout 0, attention and MLP of the language model; TRL + PEFT): 2 epochs, batch 16, lr 2e-4 cosine, 5% warmup, max length 1536, loss on the program only, TBD examples, TBD min on one A100 (Colab). The 4-bit base differs from the float32 LoRA of 06; it follows the recipe of the model card above.
+- **Inference.** LoRA merged into the model, exported to GGUF q8_0 and served by llama.cpp ([llamacpp.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/llamacpp.py)); greedy plus 5 samples at temperature 0.7, majority vote; greedy or vote is chosen on val. SFT v1 is re-run through the same llama.cpp setup as the baseline.
+- **Result.** TBD (val greedy / vote vs SFT v1 96.4%, per-skill figure `sft_program_mamay_per_skill.png`, adapter: TBD HF link).
+
+<!-- TODO: after the run: fill TBD, add images/sft_program_mamay_per_skill.png and the HF link -->
+
 ### Bonus
 
-Code: [07_grpo.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/07_grpo.ipynb).
+Code: [07_grpo.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/07_grpo.ipynb), [08_synthetic_sft.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/08_synthetic_sft.ipynb), [09_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/09_sft_program.ipynb).
 
 Distillation from Qwen3 is the SFT above: Qwen3-4B-Instruct as the teacher, its solutions filtered by the train answer, +12.1 points over the same student prompt (84.3% $\rightarrow$ 96.4%). <!-- TODO: GRPO if run -->
 
@@ -116,9 +132,16 @@ Unsuccessful attempts: vLLM could not run Gemma 3 on Kaggle T4: it refuses float
 
 ## Final model and reproducibility
 
-<!-- TODO: final model, selected submissions with val / public / private scores. -->
+**Final model:** MamayLM-4B + LoRA adapter trained on verified teacher and synthetic Python programs ([09_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/09_sft_program.ipynb)); adapter and model card: TBD (Hugging Face link). Inference: llama.cpp GGUF q8_0, greedy or 5-sample vote (TBD which).
 
-Run: notebooks `02`-`09` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `06` and `09` also run on Colab (A100, `HF_TOKEN` and `KAGGLE_API_TOKEN` in Colab Secrets): Setup downloads the data and the earlier outputs with the Kaggle API. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data into `data/` with `kaggle competitions download -c ukrainian-school-math-slm-hw4-ucu-ai-2026`. Seed 42.
+| Selected submission | Notebook | Val | Public LB | Private LB |
+|---|---|---:|---:|---:|
+| 1. TBD | 09 | TBD | TBD | TBD |
+| 2. TBD | TBD | TBD | TBD | TBD |
+
+<!-- TODO: fill after the run and the Kaggle submissions (up to 2 selected) -->
+
+Run: notebooks `02`-`09` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `06` and `09` also run on Colab (A100 or L4, `HF_TOKEN` and `KAGGLE_API_TOKEN` in Colab Secrets): Setup downloads the data and the earlier outputs with the Kaggle API. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data into `data/` with `kaggle competitions download -c ukrainian-school-math-slm-hw4-ucu-ai-2026`. Seed 42.
 
 ```
 notebooks/
@@ -141,6 +164,13 @@ src/
 ```
 
 
+## Conclusion
+
+<!-- TODO: 3-4 sentences with the final numbers: what helped most (tool use, SFT, programs, synthetic data), what did not, the main limit. -->
+TBD.
+
+AI usage: Claude Code (Anthropic) helped write and debug the code in `src/` and the notebooks and edit this report. It did not produce training problems, solutions or answers; all of those come from Qwen3 (teacher) and the models above, and every solution is checked against the train answer. I ran all experiments and checked the results.
+
 ## References
 
 [Gemma 3](https://arxiv.org/abs/2503.19786),
@@ -150,9 +180,14 @@ src/
 [Few-shot prompting](https://arxiv.org/abs/2005.14165),
 [Plan-and-Solve](https://arxiv.org/abs/2305.04091),
 [Program-aided LM](https://arxiv.org/abs/2211.10435),
+[Program of Thoughts](https://arxiv.org/abs/2211.12588),
 [Self-consistency](https://arxiv.org/abs/2203.11171),
 [Qwen3](https://arxiv.org/abs/2505.09388),
 [Rejection-sampling fine-tuning](https://arxiv.org/abs/2308.01825),
 [LoRA](https://arxiv.org/abs/2106.09685),
+[QLoRA](https://arxiv.org/abs/2305.14314),
+[bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes),
+[llama.cpp](https://github.com/ggml-org/llama.cpp),
+[PoT + synthetic-data recipe (classmate model card)](https://huggingface.co/sophiamandryk/mamaylm-4b-ukr-math-pot-synth),
 [TRL](https://github.com/huggingface/trl),
 [PEFT](https://github.com/huggingface/peft)
