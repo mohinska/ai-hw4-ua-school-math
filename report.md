@@ -118,7 +118,7 @@ Unsuccessful attempts: vLLM could not run Gemma 3 on Kaggle T4: it refuses float
 
 <!-- TODO: final model, selected submissions with val / public / private scores. -->
 
-Run: notebooks `02`-`09` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `06` and `09` also run on Colab (A100, `HF_TOKEN` and `KAGGLE_API_TOKEN` in Colab Secrets): Setup downloads the data and the earlier outputs with the Kaggle API. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data into `data/` with `kaggle competitions download -c ukrainian-school-math-slm-hw4-ucu-ai-2026`. Seed 42.
+Run: notebooks `02`-`09` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `06` also runs on Colab (A100, `HF_TOKEN` and `KAGGLE_API_TOKEN` in Colab Secrets): Setup downloads the data and the earlier outputs with the Kaggle API. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data into `data/` with `kaggle competitions download -c ukrainian-school-math-slm-hw4-ucu-ai-2026`. Seed 42.
 
 ```
 notebooks/
