@@ -17,12 +17,23 @@ MAX_MODEL_LEN = 4096      # statements are < 200 characters; room for instructio
 BATCH_SIZE = 16           # sequences per batch: KV cache of 16 x ~1.2k tokens in float32 is ~4.3 GB
 
 
-def load_model(model_id, adapter=None):
+def load_model(model_id, adapter=None, qlora=False):
     """Model on all visible GPUs (device_map="auto") and its tokenizer with left padding for batched generation.
-    adapter: a LoRA adapter (local folder or Hugging Face repo) merged into the weights, e.g. the model from 06."""
+    adapter: a LoRA adapter (local folder or Hugging Face repo) merged into the weights, e.g. the model from 06.
+    qlora: the base in 4 bits (NF4, double quantization, bitsandbytes) prepared for LoRA training (QLoRA, Dettmers et al.,
+    2023); computation in bfloat16 where the GPU has it, else float32 (T4; Gemma 3 overflows in float16)."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
     tokenizer = AutoTokenizer.from_pretrained(model_id, padding_side="left")
+    if qlora:
+        from peft import prepare_model_for_kbit_training
+        from transformers import BitsAndBytesConfig
+        compute = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float32
+        quantization = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
+                                          bnb_4bit_compute_dtype=compute)
+        model = AutoModelForCausalLM.from_pretrained(model_id, quantization_config=quantization, dtype=compute,
+                                                     device_map="auto", attn_implementation=ATTENTION)
+        return prepare_model_for_kbit_training(model, use_gradient_checkpointing=True), tokenizer
     model = AutoModelForCausalLM.from_pretrained(model_id, dtype=getattr(torch, DTYPE), device_map="auto",
                                                  attn_implementation=ATTENTION)
     if adapter:

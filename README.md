@@ -37,7 +37,7 @@ All comparisons use one fixed validation split from `train.csv`, stratified by s
 | 6. Fine-tuning | LoRA SFT (TRL + PEFT, float32) on verified teacher solutions vs the best prompting result; adapter and model card on Hugging Face | [`06_sft_lora`](notebooks/06_sft_lora.ipynb) |
 | 7. GRPO (bonus) | reinforcement learning on the model's own attempts: reward 1 if the answer exactly matches the train answer, LoRA (TRL `GRPOTrainer`), compared with the base model on the fixed validation split using the same llama.cpp q8_0 inference | [`07_grpo`](notebooks/07_grpo.ipynb) |
 | 8. Synthetic data (bonus) | Qwen3 writes new problems from train-part examples; answer from its executed expression, kept if its CoT solution agrees; SFT v2 (teacher + synthetic) vs SFT v1 on val | [`08_synthetic_sft`](notebooks/08_synthetic_sft.ipynb) |
-| 9. SFT on Python programs | the teacher writes a Python program (`answer = ...`) per train-part problem, run by `src/sandbox.py`, kept if it equals the answer; LoRA SFT; greedy and a 5-sample vote on val and test (counting and roots, which one expression cannot do) | [`09_sft_program`](notebooks/09_sft_program.ipynb) |
+| 9. SFT on Python programs | MamayLM-4B: the teacher writes a Python program (`answer = ...`) per train-part problem, run by `src/sandbox.py`, kept if it equals the answer; plus synthetic problems from Qwen3 (answer = agreement of 3 of 4 programs and an independent CoT); LoRA SFT; greedy and a 5-sample vote on val and test (counting and roots, which one expression cannot do) | [`09_sft_program`](notebooks/09_sft_program.ipynb) |
 
 ## Repository
 

@@ -130,7 +130,7 @@ notebooks/
   06_sft_lora.ipynb        LoRA SFT vs best prompting (Kaggle GPU or Colab A100)
   07_grpo.ipynb            GRPO on verifiable answers (Kaggle GPU)
   08_synthetic_sft.ipynb   synthetic problems from Qwen3, SFT v2 vs SFT v1 (Kaggle GPU)
-  09_sft_program.ipynb     SFT on verified teacher Python programs, greedy and vote, final submission (Kaggle GPU)
+  09_sft_program.ipynb     SFT on verified teacher + synthetic Python programs, greedy and vote, final submission (Colab A100 / L4)
 src/
   common.py                data loading, fixed val split, answer normalization, submission checks
   llm.py                   model loading and batched generation (transformers)

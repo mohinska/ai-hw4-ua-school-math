@@ -16,6 +16,9 @@ from common import ANSWER_COL, ID_COL, SEED, SKILL_COL, TEXT_COL, normalize_answ
 from sandbox import integer_args, round_half_up
 
 ANSWER_LINE = "В останньому рядку напиши лише відповідь у форматі:\nВідповідь: <число>"
+PROGRAM_TOOLS = ("Можна: + - * / ** // % (остача), цикли, sum, len, range, gcd(a, b), "
+                 "lcm(a, b), isqrt(n) (квадратний корінь з повного квадрата), round(x, n) (шкільне округлення: "
+                 "n = -1 до десятків, -2 до сотень, -3 до тисяч), import math. Десяткові дроби пиши з крапкою.")
 TEMPLATES = {
     # direct answer, no reasoning
     "zero_shot": "Розв'яжи задачу з математики для 5 класу. " + ANSWER_LINE + "\n\nЗадача: {statement}",
@@ -40,10 +43,12 @@ TEMPLATES = {
     # An expression cannot count (N-DIVTEST) or take a root (G-AREA): a program can
     "program": ("Розв'яжи задачу з математики для 5 класу. Обчислення виконає Python, тому сам не рахуй.\n"
                 "Коротко поясни, що треба знайти, і напиши програму Python в одному блоці ```python, яка записує "
-                "результат у змінну answer. Можна: + - * / ** // % (остача), цикли, sum, len, range, gcd(a, b), "
-                "lcm(a, b), isqrt(n) (квадратний корінь з повного квадрата), round(x, n) (шкільне округлення: "
-                "n = -1 до десятків, -2 до сотень, -3 до тисяч), import math. Десяткові дроби пиши з крапкою.\n\n"
-                "Задача: {statement}"),
+                "результат у змінну answer. " + PROGRAM_TOOLS + "\n\nЗадача: {statement}"),
+    # the same for a problem the teacher did not solve: it is shown the right answer (never shown to the student)
+    "program_hint": ("Розв'яжи задачу з математики для 5 класу. Обчислення виконає Python, тому сам не рахуй.\n"
+                     "Правильна відповідь: {answer}. Коротко поясни розв'язання і напиши програму Python в одному блоці "
+                     "```python, яка обчислює цю відповідь з чисел умови й записує її у змінну answer. Не записуй "
+                     "відповідь готовим числом. " + PROGRAM_TOOLS + "\n\nЗадача: {statement}"),
     # synthetic data (08): the teacher writes a new problem of the type of the train-part examples (no statement)
     "new_problem": ("Ось задачі з математики для 5 класу одного типу з правильними відповідями:\n\n{examples}\n\n"
                     "Склади одну нову задачу цього самого типу: та сама дія і той самий вигляд відповіді, але інші "
@@ -82,17 +87,18 @@ def pick_examples(pool, n_shots=N_SHOTS, seed=SEED):
             for skill, rows in pool.groupby(SKILL_COL)}
 
 
-def build_messages(statement, template="cot", examples=()):
+def build_messages(statement, template="cot", examples=(), answer=""):
     """Chat messages for one problem: one user message (Gemma's chat template has no system role)."""
     shots = "\n\n".join(f"Задача: {s}\nВідповідь: {a}" for s, a in examples)
-    return [{"role": "user", "content": TEMPLATES[template].format(statement=statement, examples=shots)}]
+    return [{"role": "user", "content": TEMPLATES[template].format(statement=statement, examples=shots, answer=answer)}]
 
 
 def build_conversations(df, template, examples_by_skill=None):
     """Messages for every row of df; few-shot templates get the examples of the row's skill."""
     examples_by_skill = examples_by_skill or {}
-    return [build_messages(statement, template, examples_by_skill.get(skill, ()))
-            for statement, skill in zip(df[TEXT_COL], df[SKILL_COL])]
+    answers = df[ANSWER_COL] if ANSWER_COL in df else [""] * len(df)   # only the "program_hint" template shows it
+    return [build_messages(statement, template, examples_by_skill.get(skill, ()), answer)
+            for statement, skill, answer in zip(df[TEXT_COL], df[SKILL_COL], answers)]
 
 
 def extract_answer(output):
@@ -179,6 +185,7 @@ def format_value(value, decimal):
     return normalize_answer(value)
 
 
+DECIMAL_IN_TEXT = re.compile(r"\d[.,]\d")   # a decimal number in the statement (train: 160 of 160 non-integer answers follow it)
 SANDBOX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sandbox.py")
 RUN_TIMEOUT = 5           # seconds per program
 
@@ -190,14 +197,17 @@ def extract_program(output):
 
 
 @lru_cache(maxsize=None)
-def run_program(code):
+def run_program(code, decimal=None):
     """Canonical answer of a model-written program (run by sandbox.py in its own process), None if it fails or times out.
-    Format follows the data as in safe_eval: a decimal answer only if the program has a decimal number."""
+    Format follows the data: a decimal answer only if the statement has a decimal number (decimal=True);
+    decimal=None: only if the program has one, as in safe_eval."""
+    if decimal is None:
+        decimal = bool(re.search(r"\d\.\d", code))
     try:
         done = subprocess.run([sys.executable, "-I", SANDBOX], input=code, capture_output=True, text=True, timeout=RUN_TIMEOUT)
         if done.returncode:
             return None
-        return format_value(Fraction(done.stdout.strip().splitlines()[-1]), bool(re.search(r"\d\.\d", code)))
+        return format_value(Fraction(done.stdout.strip().splitlines()[-1]), decimal)
     except (subprocess.TimeoutExpired, IndexError, ValueError, ZeroDivisionError):
         return None
 
@@ -213,14 +223,15 @@ def prime_factors(n):
     return factors | ({n} if n > 1 else set())
 
 
-def parse_output(output, parse="answer"):
+def parse_output(output, parse="answer", statement=None):
     """One output -> extracted text, whether its marker was found, canonical prediction ("" if none).
-    parse="program": run the Python block (answer variable); no fallback.
+    parse="program": run the Python block (answer variable); no fallback; the format follows the statement if given.
     parse="tool": execute the expression; if it fails, use a number the model stated after "Відповідь:"
     (not the last number: that is usually an operand of the broken expression)."""
     if parse == "program":
         code = extract_program(output)
-        return code or "", code is not None, (run_program(code) if code else None) or ""
+        decimal = None if statement is None else bool(DECIMAL_IN_TEXT.search(statement))
+        return code or "", code is not None, (run_program(code, decimal) if code else None) or ""
     if parse == "tool":
         expression, has_marker = extract_expression(output)
         pred = safe_eval(expression) if expression else None
@@ -242,7 +253,7 @@ def to_predictions(df, generations, model, strategy, parse="answer"):
     """Predictions table: one row per problem with the (first) raw output, extracted answer or expression,
     the prediction (majority vote when there are several samples) and correctness when df has answers.
     generations: list of dicts from llm.generate."""
-    parsed = [[parse_output(o, parse) for o in g["outputs"]] for g in generations]
+    parsed = [[parse_output(o, parse, statement) for o in g["outputs"]] for g, statement in zip(generations, df[TEXT_COL])]
     preds = pd.DataFrame({
         ID_COL: df[ID_COL].to_numpy(), SKILL_COL: df[SKILL_COL].to_numpy(), TEXT_COL: df[TEXT_COL].to_numpy(),
         "model": model, "strategy": strategy, "output": [g["outputs"][0] for g in generations],
@@ -301,5 +312,11 @@ if __name__ == "__main__":
     for output, expected in program_cases.items():
         assert parse_output(output, "program")[2] == (expected or ""), (output, parse_output(output, "program"), expected)
     assert parse_output("без коду", "program") == ("", False, "")
+    decimal_cases = [("```python\nanswer = 207 / 100 * 10\n```", "Помнож 2,07 на 10.", "20.7"),   # decimal statement: decimal answer
+                     ("```python\nanswer = 207 / 10\n```", "Поділи 207 на 10.", "207/10"),         # integer statement: fraction
+                     ("```python\nanswer = 7 / 3\n```", "Поділи 2,1 на 0,9.", "7/3"),               # not a finite decimal: stays a fraction
+                     ("```python\nanswer = 12 * 5\n```", "Помнож 12 на 5,5.", "60")]
+    for output, statement, expected in decimal_cases:
+        assert parse_output(output, "program", statement)[2] == expected, (output, statement, expected)
     assert majority_vote(["7", "", "5", "7"]) == "7" and majority_vote(["5", "7"]) == "5" and majority_vote(["", ""]) == ""
     print("prompts.py self-check passed")

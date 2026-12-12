@@ -1,10 +1,12 @@
 """Fine-tuning: teacher solutions checked against the answer, SFT data, GRPO reward, model card and publishing."""
 import re
+import unicodedata
+from collections import Counter
 
 import pandas as pd
 
 from common import ANSWER_COL, ID_COL, SKILL_COL, TEXT_COL, as_number, normalize_answer
-from prompts import (ANSWER_MARKER, TEMPLATES, build_conversations, build_messages, extract_answer, extract_expression,
+from prompts import (ANSWER_MARKER, TEMPLATES, build_conversations, build_messages, extract_answer, extract_expression, extract_program,
                      parse_output, pick_examples, safe_eval)
 
 PROBLEM_MARKER = re.compile(r"задача\s*[:：]", re.IGNORECASE)
@@ -22,12 +24,12 @@ def canonical_solution(output, answer):
     return f"{text[:markers[-1].start()].rstrip()}\nВідповідь: {answer}".strip()
 
 
-def is_verified(output, answer, parse="answer"):
+def is_verified(output, answer, parse="answer", statement=None):
     """parse="answer": the output ends with "Відповідь:" and its number has the same value as the reference answer
     (the format may differ: 20.7 for 207/10 is accepted and rewritten by canonical_solution).
     parse="program": the program runs and its `answer` equals the reference answer exactly (value and format)."""
     if parse == "program":
-        return parse_output(output, "program")[2] == answer
+        return parse_output(output, "program", statement)[2] == answer
     stated, has_marker = extract_answer(output)
     if not has_marker or stated is None:
         return False
@@ -41,7 +43,7 @@ def verify_solutions(df, generations, teacher, max_per_problem=1, parse="answer"
     Returns (solutions table, per-problem table with the number of samples and of verified ones)."""
     rows, stats = [], []
     for (_, problem), generation in zip(df.iterrows(), generations):
-        verified = [o for o in generation["outputs"] if is_verified(o, problem[ANSWER_COL], parse)]
+        verified = [o for o in generation["outputs"] if is_verified(o, problem[ANSWER_COL], parse, problem[TEXT_COL])]
         stats.append({ID_COL: problem[ID_COL], SKILL_COL: problem[SKILL_COL],
                       "samples": len(generation["outputs"]), "verified": len(verified)})
         for output in list(dict.fromkeys(verified))[:max_per_problem]:   # distinct outputs only
@@ -65,9 +67,15 @@ def synthetic_requests(pool, counts, n_shots=3):
     return skills, conversations
 
 
+DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212"), "-")   # hyphen look-alikes -> "-"
+QUOTES = re.compile("[\u2019\u2018\u02bc`\u00b4'\u201c\u201d\u00ab\u00bb\"]")     # apostrophes and quotes: dropped
+
+
 def normalize_statement(text):
-    """Statement key for duplicate checks: lower case, one space, decimal comma as a dot."""
-    return " ".join(text.lower().replace(",", ".").split())
+    """Statement key for duplicate checks: NFKC, lower case, apostrophes and quotes dropped, dashes unified,
+    decimal comma as a dot, one space (a copy that differs only by ’ vs ' or – vs - is still a copy)."""
+    text = QUOTES.sub("", unicodedata.normalize("NFKC", text).lower().translate(DASHES))
+    return " ".join(text.replace(",", ".").split())
 
 
 def parse_problem(output):
@@ -90,6 +98,46 @@ def new_problems(skills, generations, known_statements):
         seen.add(key)
         rows.append({ID_COL: f"syn{i:05d}", SKILL_COL: skill, TEXT_COL: statement or "", "reason": reason})
     return pd.DataFrame(rows)
+
+
+NUMBER_TOKEN = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+def uses_statement_numbers(code, statement):
+    """False for a hard-coded answer: a program (comments ignored) that uses none of the statement's numbers."""
+    numbers = {n.replace(",", ".") for n in NUMBER_TOKEN.findall(statement)}
+    used = {n.replace(",", ".") for n in NUMBER_TOKEN.findall(re.sub(r"#.*", "", code))}
+    return not numbers or bool(numbers & used)
+
+
+def verify_hinted(problems, generations, teacher):
+    """One program per problem the teacher did not solve on its own: it was shown the answer, so a program is kept
+    only if it runs to the answer and uses a number of the statement (a hard-coded answer is dropped).
+    Same columns as verify_solutions."""
+    rows = []
+    for (_, problem), generation in zip(problems.iterrows(), generations):
+        for output in generation["outputs"]:
+            code = extract_program(output)
+            if is_verified(output, problem[ANSWER_COL], "program", problem[TEXT_COL]) and uses_statement_numbers(code, problem[TEXT_COL]):
+                rows.append({ID_COL: problem[ID_COL], SKILL_COL: problem[SKILL_COL], TEXT_COL: problem[TEXT_COL],
+                             ANSWER_COL: problem[ANSWER_COL], "solution": output.strip(), "teacher": f"{teacher} (answer shown)"})
+                break
+    return pd.DataFrame(rows, columns=[ID_COL, SKILL_COL, TEXT_COL, ANSWER_COL, "solution", "teacher"])
+
+
+def agreed_answers(problems, program_generations, cot_generations, min_agree=3):
+    """Answer of each new problem, which has no reference: the answer that at least min_agree of the teacher's programs
+    give (executed, format by the statement), kept only if the teacher's independent step-by-step solution reaches the
+    same value; None otherwise."""
+    answers = []
+    for statement, programs, cot in zip(problems[TEXT_COL], program_generations, cot_generations):
+        votes = Counter(parse_output(o, "program", statement)[2] for o in programs["outputs"])
+        votes.pop("", None)
+        answer, count = votes.most_common(1)[0] if votes else (None, 0)
+        stated, has_marker = extract_answer(cot["outputs"][0])
+        agrees = has_marker and stated is not None and as_number(normalize_answer(stated)) == as_number(answer or "")
+        answers.append(answer if count >= min_agree and agrees else None)
+    return answers
 
 
 def tool_answer(output):
@@ -214,6 +262,19 @@ if __name__ == "__main__":
     kept = new_problems(["A", "A", "A"], [{"outputs": [f"Задача: {s}"]} for s in ["Обчисли 2,5 + 1", "обчисли 2.5  + 1", "Обчисли 7 + 8"]],
                         ["Обчисли 7 + 8"])
     assert kept["reason"].tolist() == ["", "duplicate", "duplicate"], kept
+    assert normalize_statement("Знайди об\u2019єм куба з ребром 8 дм.") == normalize_statement("Знайди об'єм куба з ребром 8 дм.")
+    assert normalize_statement("Обчисли 5 \u2013 3") == normalize_statement("обчисли 5 - 3") != normalize_statement("Обчисли 5 + 3")
+    code = lambda value: f"Пояснення.\n```python\nanswer = {value}\n```"
+    synthetic = pd.DataFrame({TEXT_COL: ["Додай 2 і 3.", "Додай 2 і 3.", "Додай 2 і 3.", "Додай 2 і 3."]})
+    programs = [{"outputs": [code("2 + 3")] * 3 + [code("9")]}, {"outputs": [code("2 + 3")] * 2 + [code("9")] * 2},
+                {"outputs": [code("2 + 3")] * 4}, {"outputs": [code("2 + 3")] * 4}]
+    cots = [{"outputs": ["Відповідь: 5"]}, {"outputs": ["Відповідь: 5"]}, {"outputs": ["Відповідь: 6"]}, {"outputs": ["Просто п'ять"]}]
+    assert agreed_answers(synthetic, programs, cots) == ["5", None, None, None]   # 3 of 4 agree + CoT; 2 of 4; CoT differs; CoT has no answer
+    assert uses_statement_numbers("answer = 207 / 10", "Поділи 207 на 10.") and uses_statement_numbers("answer = 2.5 * 4", "Помнож 2,5 на 4.")
+    assert not uses_statement_numbers("answer = 20.7  # 207 / 10", "Поділи 207 на 10.") and not uses_statement_numbers("answer = 12", "Площа 144.")
+    hinted_problems = pd.DataFrame({ID_COL: ["a", "b", "c"], SKILL_COL: ["S"] * 3, TEXT_COL: ["Площа 144.", "Площа 144.", "Площа 144."], ANSWER_COL: ["12"] * 3})
+    hinted = verify_hinted(hinted_problems, [{"outputs": [code("12"), code("isqrt(144)")]}, {"outputs": [code("12")]}, {"outputs": [code("13")]}], "T")
+    assert hinted[ID_COL].tolist() == ["a"] and "isqrt(144)" in hinted["solution"][0] and hinted["teacher"][0].endswith("(answer shown)")
     assert tool_answer("Треба поділити.\nВираз: 207 / 10") == "207/10" and tool_answer("Вираз: 2.07 * 10") == "20.7"
     assert canonical_solution("207 : 10 = 20,7\nВідповідь: 20,7", "207/10") == "207 : 10 = 20,7\nВідповідь: 207/10"
     assert canonical_solution("Крок 1.\nВідповідь: **12**.", "12") == "Крок 1.\nВідповідь: 12"
