@@ -39,7 +39,7 @@ TEMPLATES = {
              "+ - * / ** та дужки, // (неповна частка), % (остача), gcd(a, b), lcm(a, b), "
              "round(x, n) (n = -2 означає до сотень). Десяткові дроби пиши з крапкою.\n"
              "В останньому рядку напиши лише вираз у форматі:\nВираз: <вираз>\n\nЗадача: {statement}"),
-    # tool use with a program (09): the model writes Python that stores the result in `answer`; sandbox.py runs it.
+    # tool use with a program (08): the model writes Python that stores the result in `answer`; sandbox.py runs it.
     # An expression cannot count (N-DIVTEST) or take a root (G-AREA): a program can
     "program": ("Розв'яжи задачу з математики для 5 класу. Обчислення виконає Python, тому сам не рахуй.\n"
                 "Коротко поясни, що треба знайти, і напиши програму Python в одному блоці ```python, яка записує "

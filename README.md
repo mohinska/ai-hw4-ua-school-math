@@ -36,13 +36,20 @@ All comparisons use one fixed validation split from `train.csv`, stratified by s
 | 5. Teacher data | Qwen3 solutions for train problems, kept only if the final answer matches | [`05_teacher_data`](notebooks/05_teacher_data.ipynb) |
 | 6. Fine-tuning | LoRA SFT (TRL + PEFT, float32) on verified teacher solutions vs the best prompting result; adapter and model card on Hugging Face | [`06_sft_lora`](notebooks/06_sft_lora.ipynb) |
 | 7. GRPO (bonus) | reinforcement learning on the model's own attempts: reward 1 if the answer exactly matches the train answer, LoRA (TRL `GRPOTrainer`), compared with the base model on the fixed validation split using the same llama.cpp q8_0 inference | [`07_grpo`](notebooks/07_grpo.ipynb) |
-| 8. Synthetic data (bonus) | Qwen3 writes new problems from train-part examples; answer from its executed expression, kept if its CoT solution agrees; SFT v2 (teacher + synthetic) vs SFT v1 on val | [`08_synthetic_sft`](notebooks/08_synthetic_sft.ipynb) |
-| 9. SFT on Python programs | MamayLM-4B: the teacher writes a Python program (`answer = ...`) per train-part problem, run by `src/sandbox.py`, kept if it equals the answer; plus synthetic problems from Qwen3 (answer = agreement of 3 of 4 programs and an independent CoT); LoRA SFT; greedy and a 5-sample vote on val and test (counting and roots, which one expression cannot do) | [`09_sft_program`](notebooks/09_sft_program.ipynb) |
+| 8. SFT on Python programs | MamayLM-4B: the teacher writes a Python program (`answer = ...`) per train-part problem, run by `src/sandbox.py`, kept if it equals the answer; plus synthetic problems from Qwen3 (answer = agreement of 3 of 4 programs and an independent CoT); LoRA SFT; greedy and a 5-sample vote on val and test (counting and roots, which one expression cannot do) | [`08_sft_program`](notebooks/08_sft_program.ipynb) |
+
+## Bonus tasks
+
+| Bonus | Where | Status |
+|---|---|---|
+| Distillation from Qwen3 | [`05_teacher_data`](notebooks/05_teacher_data.ipynb) (Qwen3 solutions checked against the answer), [`06_sft_lora`](notebooks/06_sft_lora.ipynb) (SFT of Gemma on them); the same teacher writes the programs in [`08_sft_program`](notebooks/08_sft_program.ipynb) | done, described in the report |
+| GRPO on verifiable answers | [`07_grpo`](notebooks/07_grpo.ipynb) | to be run |
+| Synthetic data with a measured validation effect | the last stage of [`08_sft_program`](notebooks/08_sft_program.ipynb): Qwen3 writes new problems, kept by agreement of programs and an independent CoT; the section "Effect of the synthetic data" trains the same recipe on the teacher programs only and compares both on val | to be run |
 
 ## Repository
 
 ```
-notebooks/        one notebook per step above (Kaggle GPU in numeric order; 06 and 09 also on Colab)
+notebooks/        one notebook per step above (Kaggle GPU in numeric order; 06 and 08 also on Colab)
 src/common.py     data loading, fixed validation split, answer normalization, submission checks
 src/llm.py        model loading and batched generation (transformers)
 src/prompts.py    prompt templates, few-shot selection, answer extraction, executing model-written code

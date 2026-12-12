@@ -110,7 +110,7 @@ LoRA SFT ([TRL](https://github.com/huggingface/trl) + [PEFT](https://github.com/
 
 ### Fine-tuning on Python programs
 
-Code: [09_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/09_sft_program.ipynb).
+Code: [08_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/08_sft_program.ipynb).
 
 The final model writes a short explanation and a Python program that stores the result in `answer`; [sandbox.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/sandbox.py) runs it in a separate process (exact `Fraction` arithmetic, `math`, `gcd`, `lcm`, `isqrt`, school rounding, no other imports, 5 s timeout, memory limit). The code only runs what the model wrote; the answer format follows the statement: a decimal if the statement has a decimal number, else an integer or `a/b` (writing the train answers as programs and running them reproduces all 1,526 of them). A program can count, take a root or round, which one expression ([03](#prompting-strategies): `N-DIVTEST` $-75$ points, `F-MIXED` $-57$) cannot. The recipe (programs as SFT targets, synthetic problems filtered by agreement) follows the idea of the [classmate model card](https://huggingface.co/sophiamandryk/mamaylm-4b-ukr-math-pot-synth); the code, prompts and weights are our own.
 
@@ -124,24 +124,30 @@ The final model writes a short explanation and a Python program that stores the 
 
 ### Bonus
 
-Code: [07_grpo.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/07_grpo.ipynb), [08_synthetic_sft.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/08_synthetic_sft.ipynb), [09_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/09_sft_program.ipynb).
+Code: [05_teacher_data.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/05_teacher_data.ipynb), [06_sft_lora.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/06_sft_lora.ipynb), [07_grpo.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/07_grpo.ipynb), [08_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/08_sft_program.ipynb).
 
-Distillation from Qwen3 is the SFT above: Qwen3-4B-Instruct as the teacher, its solutions filtered by the train answer, +12.1 points over the same student prompt (84.3% $\rightarrow$ 96.4%). <!-- TODO: GRPO if run -->
+- **Distillation from Qwen3.** Qwen3-4B-Instruct is the teacher; its solutions (05) and programs (08) are kept only if they give the train answer. SFT on them gives +12.1 points over the same student prompt (84.3% $\rightarrow$ 96.4%, 06).
+- **GRPO.** TBD (07: reward 1 for an exact match with the train answer, LoRA, compared with the base model on val). <!-- TODO: fill after 07 -->
+- **Synthetic data.** Qwen3 writes 3 new problems per train-part problem; they are kept by agreement of programs and an independent CoT solution (08). Measured effect on val: the same recipe on the teacher programs only vs teacher + synthetic, TBD points (greedy) / TBD points (vote). <!-- TODO: fill from 09, section "Effect of the synthetic data" -->
 
-Unsuccessful attempts: vLLM could not run Gemma 3 on Kaggle T4: it refuses float16 for this model, and in float32 its Triton attention kernel needs 80 KB of shared memory for head size 256 while T4 has 64 KB. We generate with transformers instead (slower, but no custom kernels). Few-shot from train failed (Gemma 9.2%, MamayLM 33.0%): the examples were written as `Задача: ... Відповідь: ...` and the real problem came last in the same form, so the models wrote and solved a new problem of their own instead (e.g. "Скільки сантиметрів у 3 метрах?" for a problem about hours); examples as separate chat turns should fix it. <!-- TODO: more -->
+### Unsuccessful attempts
+
+- **vLLM on Kaggle T4:** it refuses float16 for Gemma 3, and in float32 its Triton attention kernel needs 80 KB of shared memory for head size 256 while T4 has 64 KB. We generate with transformers (slower, no custom kernels) and llama.cpp.
+- **Few-shot from train** (Gemma 9.2%, MamayLM 33.0%): the examples were written as `Задача: ... Відповідь: ...` and the real problem came last in the same form, so the models wrote and solved a problem of their own. Examples as separate chat turns should fix it.
+- **One-expression tool use on MamayLM** (41.5%): 56% of its outputs were multi-line programs that our one-expression evaluator does not run; this is why the final model writes full programs.
 
 ## Final model and reproducibility
 
-**Final model:** MamayLM-4B + LoRA adapter trained on verified teacher and synthetic Python programs ([09_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/09_sft_program.ipynb)); adapter and model card: TBD (Hugging Face link). Inference: llama.cpp GGUF q8_0, greedy or 5-sample vote (TBD which).
+**Final model:** MamayLM-4B + LoRA adapter trained on verified teacher and synthetic Python programs ([08_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/08_sft_program.ipynb)); adapter and model card: TBD (Hugging Face link). Inference: llama.cpp GGUF q8_0, greedy or 5-sample vote (TBD which).
 
 | Selected submission | Notebook | Val | Public LB | Private LB |
 |---|---|---:|---:|---:|
-| 1. TBD | 09 | TBD | TBD | TBD |
+| 1. TBD | 08 | TBD | TBD | TBD |
 | 2. TBD | TBD | TBD | TBD | TBD |
 
 <!-- TODO: fill after the run and the Kaggle submissions (up to 2 selected) -->
 
-Run: notebooks `02`-`09` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `06` and `09` also run on Colab (A100 or L4, `HF_TOKEN` and `KAGGLE_API_TOKEN` in Colab Secrets): Setup downloads the data and the earlier outputs with the Kaggle API. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data into `data/` with `kaggle competitions download -c ukrainian-school-math-slm-hw4-ucu-ai-2026`. Seed 42.
+Run: notebooks `02`-`07` and `08` run on Kaggle (GPU T4, Internet on, competition data attached, `HF_TOKEN` in Secrets); the first cell clones this repository and imports `src/`. Run them in numeric order with `FINAL = True`; `04` and later attach the outputs of earlier notebooks. `06` and `08` also run on Colab (A100 or L4, `HF_TOKEN` and `KAGGLE_API_TOKEN` in Colab Secrets): Setup downloads the data and the earlier outputs with the Kaggle API. `01_eda` runs locally: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`, data into `data/` with `kaggle competitions download -c ukrainian-school-math-slm-hw4-ucu-ai-2026`. Seed 42.
 
 ```
 notebooks/
@@ -152,8 +158,7 @@ notebooks/
   05_teacher_data.ipynb    Qwen3 solutions for the train part, checked against the answer (Kaggle GPU)
   06_sft_lora.ipynb        LoRA SFT vs best prompting (Kaggle GPU or Colab A100)
   07_grpo.ipynb            GRPO on verifiable answers (Kaggle GPU)
-  08_synthetic_sft.ipynb   synthetic problems from Qwen3, SFT v2 vs SFT v1 (Kaggle GPU)
-  09_sft_program.ipynb     SFT on verified teacher + synthetic Python programs, greedy and vote, final submission (Colab A100 / L4)
+  08_sft_program.ipynb     SFT on verified teacher + synthetic Python programs, greedy and vote, final submission (Colab A100 / L4)
 src/
   common.py                data loading, fixed val split, answer normalization, submission checks
   llm.py                   model loading and batched generation (transformers)
