@@ -100,7 +100,7 @@ LoRA SFT ([TRL](https://github.com/huggingface/trl) + [PEFT](https://github.com/
 
 Code: [08_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/08_sft_program.ipynb).
 
-The final model writes a short explanation and a Python program that stores the result in `answer`; [sandbox.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/sandbox.py) runs it in a separate process (exact `Fraction` arithmetic, `math`, 5 s timeout, memory limit). The answer format follows the statement: a decimal if the statement has a decimal number, else an integer or `a/b` (writing the train answers as programs reproduces all 1,526). A program can count or round, which one expression cannot. The recipe follows the idea of the [classmate model card](https://huggingface.co/sophiamandryk/mamaylm-4b-ukr-math-pot-synth); the code, prompts and weights are my own.
+The final model writes a short explanation and a Python program that stores the result in `answer`; [sandbox.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/sandbox.py) runs it in a separate process (exact `Fraction` arithmetic, `math`, 5 s timeout, memory limit). The answer format follows the statement: a decimal if the statement has a decimal number, else an integer or `a/b` (writing the train answers as programs reproduces all 1,526). A program can count or round, which one expression cannot.
 
 - **Teacher programs.** Qwen3 writes 4 programs per train-part problem (temperature 0.7); one is kept if it runs to the train answer (at most 2 per problem). 1,211 of 1,220 problems are solved (7 of the remaining 9 with the answer shown to the teacher only): 2,425 programs.
 - **Synthetic problems.** Qwen3 writes 3 new problems per train-part problem; copies of train, val or test statements are removed, and an answer is accepted if at least 3 of 4 teacher programs and an independent CoT solution agree: 2,639 of 2,928 new problems, 5,278 programs.
@@ -159,6 +159,5 @@ AI usage: Claude Code (Anthropic) helped write and debug the code in `src/` and 
 [QLoRA](https://arxiv.org/abs/2305.14314),
 [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes),
 [llama.cpp](https://github.com/ggml-org/llama.cpp),
-[PoT + synthetic-data recipe (classmate model card)](https://huggingface.co/sophiamandryk/mamaylm-4b-ukr-math-pot-synth),
 [TRL](https://github.com/huggingface/trl),
 [PEFT](https://github.com/huggingface/peft)
