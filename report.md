@@ -140,7 +140,7 @@ Run: notebooks `02`-`08` run on Kaggle (GPU T4, Internet on, competition data at
 
 Changing the output from chain-of-thought to a short Python program run in a sandbox was the largest step: CoT 83-84% on val, tool use with one expression 88.2%, SFT on verified Qwen3 solutions 96.4%, SFT on verified programs (teacher + synthetic) 100.0% (306 of 306) and 1.00000 on the public and private leaderboards. Synthetic problems helped little (greedy 99.3% to 100.0%, no change with the vote) and GRPO did not help. The main limit is that val is saturated, so it cannot rank the final variants.
 
-AI usage: Claude Code (Anthropic) helped write and debug the code in `src/` and the notebooks and edit this report. It did not produce training problems, solutions or answers; all of those come from Qwen3 (teacher) and the models above, and every solution is checked against the train answer. I ran all experiments and checked the results.
+AI usage: Claude used for writing code in `src/` and the notebooks.
 
 ## References
 
