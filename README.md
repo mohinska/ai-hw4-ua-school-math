@@ -8,7 +8,7 @@ Homework 4 of the "Artificial Intelligence" course at UCU: make a small open lan
 - **Models:** answers must come from `google/gemma-3-4b-it` or `INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0` (base or fine-tuned). Other open models (e.g. Qwen3) only as teachers for training data.
 - **Metric:** accuracy, exact match after canonical formatting (public LB: 30% of test, private: 70%).
 - **Answer format:** integer without separators (`1220`), decimal with a dot and no trailing zeros (`3.5`), fraction `a/b` in lowest terms (`9/10`).
-- **Rules:** the model solves the problem (tool use is allowed: the model writes an expression or code that we execute), no hand-written solvers, no proprietary LLMs, no external copies of the data, no tuning on test.
+- **Rules:** the model solves the problem (tool use is allowed: the model writes an expression or code that I execute), no hand-written solvers, no proprietary LLMs, no external copies of the data, no tuning on test.
 
 ## Author
 
@@ -31,7 +31,7 @@ All comparisons use one fixed validation split from `train.csv`, stratified by s
 |---|---|---|
 | 1. EDA | skills and their sizes, answer types (integer / decimal / fraction), statement lengths, `steps`, `hints` and `typical_errors`, examples | [`01_eda`](notebooks/01_eda.ipynb) |
 | 2. Baseline | Gemma-3-4B and MamayLM-4B with a Ukrainian chain-of-thought prompt on the fixed val split, answer parsing and normalization | [`02_baseline`](notebooks/02_baseline.ipynb) |
-| 3. Prompting | zero-shot, CoT, few-shot from train, plan-then-solve, self-consistency, tool use (model writes a Python expression that we execute), both models | [`03_prompting`](notebooks/03_prompting.ipynb) |
+| 3. Prompting | zero-shot, CoT, few-shot from train, plan-then-solve, self-consistency, tool use (model writes a Python expression that I execute), both models | [`03_prompting`](notebooks/03_prompting.ipynb) |
 | 4. Error analysis | accuracy per skill, typical errors, overlap with `typical_errors` | [`04_error_analysis`](notebooks/04_error_analysis.ipynb) |
 | 5. Teacher data | Qwen3 solutions for train problems, kept only if the final answer matches | [`05_teacher_data`](notebooks/05_teacher_data.ipynb) |
 | 6. Fine-tuning | LoRA SFT (TRL + PEFT, float32) on verified teacher solutions vs the best prompting result; adapter and model card on Hugging Face | [`06_sft_lora`](notebooks/06_sft_lora.ipynb) |

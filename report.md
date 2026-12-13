@@ -9,9 +9,9 @@ date: 2026-12-12
 
 ## Introduction
 
-We make a small open LLM solve Ukrainian grade-5 math word problems and output the numeric answer. The data has 1,526 train and 3,561 test problems in 29 skills, from multi-digit arithmetic and fractions to units, percentages and two-step word problems. Answers come from `google/gemma-3-4b-it` or MamayLM-4B (the same model further trained on Ukrainian); the metric is exact-match accuracy in the canonical format (`1220`, `17.7`, `9/10`).
+I make a small open LLM solve Ukrainian grade-5 math word problems and output the numeric answer. The data has 1,526 train and 3,561 test problems in 29 skills, from multi-digit arithmetic and fractions to units, percentages and two-step word problems. Answers come from `google/gemma-3-4b-it` or MamayLM-4B (the same model further trained on Ukrainian); the metric is exact-match accuracy in the canonical format (`1220`, `17.7`, `9/10`).
 
-We compare prompting strategies for both models and fine-tuning on one fixed validation split.
+I compare prompting strategies for both models and fine-tuning on one fixed validation split.
 
 ## Method
 
@@ -100,7 +100,7 @@ LoRA SFT ([TRL](https://github.com/huggingface/trl) + [PEFT](https://github.com/
 
 Code: [08_sft_program.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/08_sft_program.ipynb).
 
-The final model writes a short explanation and a Python program that stores the result in `answer`; [sandbox.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/sandbox.py) runs it in a separate process (exact `Fraction` arithmetic, `math`, 5 s timeout, memory limit). The answer format follows the statement: a decimal if the statement has a decimal number, else an integer or `a/b` (writing the train answers as programs reproduces all 1,526). A program can count or round, which one expression cannot. The recipe follows the idea of the [classmate model card](https://huggingface.co/sophiamandryk/mamaylm-4b-ukr-math-pot-synth); the code, prompts and weights are our own.
+The final model writes a short explanation and a Python program that stores the result in `answer`; [sandbox.py](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/src/sandbox.py) runs it in a separate process (exact `Fraction` arithmetic, `math`, 5 s timeout, memory limit). The answer format follows the statement: a decimal if the statement has a decimal number, else an integer or `a/b` (writing the train answers as programs reproduces all 1,526). A program can count or round, which one expression cannot. The recipe follows the idea of the [classmate model card](https://huggingface.co/sophiamandryk/mamaylm-4b-ukr-math-pot-synth); the code, prompts and weights are my own.
 
 - **Teacher programs.** Qwen3 writes 4 programs per train-part problem (temperature 0.7); one is kept if it runs to the train answer (at most 2 per problem). 1,211 of 1,220 problems are solved (7 of the remaining 9 with the answer shown to the teacher only): 2,425 programs.
 - **Synthetic problems.** Qwen3 writes 3 new problems per train-part problem; copies of train, val or test statements are removed, and an answer is accepted if at least 3 of 4 teacher programs and an independent CoT solution agree: 2,639 of 2,928 new problems, 5,278 programs.
@@ -120,9 +120,9 @@ Code: [05](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks
 
 ### Unsuccessful attempts
 
-- **vLLM on Kaggle T4:** no float16 for Gemma 3, and in float32 its attention kernel needs more shared memory than T4 has; we generate with transformers and llama.cpp.
+- **vLLM on Kaggle T4:** no float16 for Gemma 3, and in float32 its attention kernel needs more shared memory than T4 has; I generate with transformers and llama.cpp.
 - **Few-shot from train** (Gemma 9.2%, MamayLM 33.0%): the examples looked like the real problem, so the models wrote and solved a problem of their own.
-- **One-expression tool use on MamayLM** (41.5%): 56% of its outputs were multi-line programs that our evaluator does not run; this is why the final model writes full programs.
+- **One-expression tool use on MamayLM** (41.5%): 56% of its outputs were multi-line programs that my evaluator does not run; this is why the final model writes full programs.
 
 ## Final model and reproducibility
 
