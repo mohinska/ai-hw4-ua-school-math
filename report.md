@@ -66,7 +66,7 @@ Six strategies on the same 306 problems: zero-shot, CoT, plan-and-solve, few-sho
 | CoT (baseline) | 84.3% | 83.3% | 201 |
 | zero-shot | 27.8% | 71.2% | 9-30 |
 
-- **Tool use fixes arithmetic, not reasoning.** With Gemma writing one Python expression, the column and decimal skills reach 100% at a third of the CoT tokens, but it fails where the answer is not one formula (`N-DIVTEST` $-75$ points, `F-MIXED` $-57$).
+- **Tool use fixes arithmetic, not reasoning.** With Gemma writing one Python expression, the column and decimal skills reach 100% at a third of the CoT tokens, but it fails where the answer is not one formula (accuracy on `N-DIVTEST` drops by 75% and on `F-MIXED` by 57%).
 - **Self-consistency** fixes 27 (Gemma) / 35 (MamayLM) CoT errors and breaks 11 / 12, at 5x the cost.
 - **The strategies fail on different problems:** any strategy solves 99% of val, against 90.8% for the best single one.
 
@@ -112,9 +112,9 @@ The final model writes a short explanation and a Python program that stores the 
 
 Code: [05](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/05_teacher_data.ipynb), [06](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/06_sft_lora.ipynb), [07_grpo.ipynb](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/07_grpo.ipynb), [08](https://github.com/mohinska/ai-hw4-ua-school-math/blob/main/notebooks/08_sft_program.ipynb).
 
-- **Distillation from Qwen3.** Qwen3-4B-Instruct is the teacher; its solutions (05) and programs (08) are kept only if they give the train answer. SFT on them gives +12.1 points over the same student prompt (84.3% $\rightarrow$ 96.4%, 06).
+- **Distillation from Qwen3.** Qwen3-4B-Instruct is the teacher; its solutions (05) and programs (08) are kept only if they give the train answer. SFT on them raises accuracy from 84.3% to 96.4% with the same student prompt (06).
 - **GRPO** (07): LoRA on Gemma-3-4B with a reward of 1 for an exact match (100 steps, 400 train problems, 4 samples each). It did not help: val 83.0% before and 83.3% after (25 problems fixed, 24 broken), and the reward did not rise (about 90% at step 5, about 83% at step 100). Likely reasons (not tested): most groups of 4 samples are all correct and weak skills fail the same way in every sample. Not in the final model.
-- **Synthetic data with a measured effect** (08): the same recipe on the teacher programs only gives 99.3% on val with greedy decoding (304 of 306) and 100.0% with the vote; with the synthetic programs both give 100.0%. The synthetic data adds 0.7 points (2 problems) for greedy and nothing for the vote; one run, one seed, so the difference may be noise.
+- **Synthetic data with a measured effect** (08): the same recipe on the teacher programs only gives 99.3% on val with greedy decoding (304 of 306) and 100.0% with the vote; with the synthetic programs both give 100.0%. The synthetic data raises greedy accuracy from 99.3% to 100.0% (2 problems) and does not change the vote; one run, one seed, so the difference may be noise.
 
 ![GRPO training reward](images/grpo_cot_gemma_reward.png)
 
@@ -138,7 +138,7 @@ Run: notebooks `02`-`08` run on Kaggle (GPU T4, Internet on, competition data at
 
 ## Conclusion
 
-Changing the output from chain-of-thought to a short Python program run in a sandbox was the largest step: CoT 83-84% on val, tool use with one expression 88.2%, SFT on verified Qwen3 solutions 96.4%, SFT on verified programs (teacher + synthetic) 100.0% (306 of 306) and 1.00000 on the public and private leaderboards. Synthetic problems helped little (+0.7 points with greedy, nothing with the vote) and GRPO did not help. The main limit is that val is saturated, so it cannot rank the final variants.
+Changing the output from chain-of-thought to a short Python program run in a sandbox was the largest step: CoT 83-84% on val, tool use with one expression 88.2%, SFT on verified Qwen3 solutions 96.4%, SFT on verified programs (teacher + synthetic) 100.0% (306 of 306) and 1.00000 on the public and private leaderboards. Synthetic problems helped little (greedy 99.3% to 100.0%, no change with the vote) and GRPO did not help. The main limit is that val is saturated, so it cannot rank the final variants.
 
 AI usage: Claude Code (Anthropic) helped write and debug the code in `src/` and the notebooks and edit this report. It did not produce training problems, solutions or answers; all of those come from Qwen3 (teacher) and the models above, and every solution is checked against the train answer. I ran all experiments and checked the results.
 
